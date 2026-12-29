@@ -41,8 +41,8 @@ static bool output_begin(void) {
     output_ready = uart_set_pin(OUTPUT_PORT, OUTPUT_GPIO, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) == ESP_OK;
     return output_ready;
 }
-/* New values are not 0. */
-static void output_packet(const uint16_t fresh[ELRS_CHANNELS], int dbm, unsigned quality) {
+/* New values are not 0. ExpressLRS 4.x receivers repeat channel 5, the arm switch, on channel 14. */
+static void output_packet(const uint16_t fresh[ELRS_CHANNELS], int dbm, unsigned quality, bool repeat_arm) {
     const int64_t now = esp_timer_get_time();
     bool complete = true;
     for (unsigned i = 0; i < ELRS_CHANNELS; i++) {
@@ -54,13 +54,14 @@ static void output_packet(const uint16_t fresh[ELRS_CHANNELS], int dbm, unsigned
     uint16_t all[CRSF_CHANNELS];
     for (unsigned i = 0; i < CRSF_CHANNELS; i++)
         all[i] = output.channel[i] ? output.channel[i] : i < ELRS_CHANNELS ? CRSF_LOW : CRSF_MIDDLE;
+    if (repeat_arm) all[13] = all[4];
     crsf_link_channels(all, dbm, quality);
     uint8_t frame[CRSF_CHANNELS_FRAME];
     crsf_channels_frame(frame, all);
     uart_tx_chars(OUTPUT_PORT, (const char *)frame, sizeof(frame));
 }
 /* Call often. heard_us is the time of the last packet, 0 before the first. */
-static void output_link(int64_t heard_us, int dbm, unsigned quality, int snr) {
+static void output_link(int64_t heard_us, int dbm, unsigned quality, int snr, uint8_t rate) {
     const int64_t now = esp_timer_get_time();
     if (!heard_us || now - output.link_us < OUTPUT_LINK_US) return;
     if (now - heard_us < OUTPUT_LOST_US)
@@ -73,6 +74,6 @@ static void output_link(int64_t heard_us, int dbm, unsigned quality, int snr) {
     }
     output.link_us = now;
     uint8_t frame[CRSF_LINK_FRAME];
-    crsf_link_frame(frame, dbm, quality, snr);
+    crsf_link_frame(frame, dbm, quality, snr, rate);
     uart_tx_chars(OUTPUT_PORT, (const char *)frame, sizeof(frame));
 }

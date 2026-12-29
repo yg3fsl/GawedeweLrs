@@ -48,8 +48,8 @@ static void lora_tx_end(void) {
 }
 
 /* One packet, starting now, with interrupts off for 3.3 ms. cfo is the carrier offset of this
- * board's crystal as lora_packet_t gives it for received packets. */
-static void IRAM_ATTR lora_tx_packet(const uint8_t symbols[LORA_DATA], int32_t cfo) {
+ * board's crystal as lora_packet_t gives it for received packets. inverted as in lora_invert. */
+static void IRAM_ATTR lora_tx_packet(const uint8_t symbols[LORA_DATA], int32_t cfo, bool inverted) {
     enum { UP, DOWN, QUARTER };
     /* In 1/65536 steps: 4 MHz and 812.5 kHz. 1/256 of a bin is 49.6 Hz. */
     const int32_t centre = 6710886 + cfo * 832 / 10, width = 1363149;
@@ -78,7 +78,7 @@ static void IRAM_ATTR lora_tx_packet(const uint8_t symbols[LORA_DATA], int32_t c
             /* 2^32 is one sweep, so the chirp wraps by itself. */
             const uint32_t place = ((uint32_t)value[i] << 26) + (now - start) * 340787u;
             const int32_t f = (int32_t)((int64_t)(int32_t)(place - 0x80000000u) * width >> 32);
-            const int32_t want = centre + (kind[i] == UP ? f : -f) + rest;
+            const int32_t want = centre + ((kind[i] == UP) != inverted ? f : -f) + rest;
             const int32_t step = (want + 32768) >> 16;
             rest = want - step * 65536;
             REG_WRITE(LORA_TX_TONE_LOW, lora_tx_low | (step & 3));

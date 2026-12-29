@@ -41,6 +41,13 @@ CRSF output for the ESP32-S3 is planned.
 **Transmitter settings:** ExpressLRS 3.x, 2.4 GHz, 250 Hz packet rate, Wide switch mode, and the
 telemetry ratio from the table.
 
+**ExpressLRS 4.x:** the ESP32-C3 receiver follows 4.x too. After power-up it tries 4.x and 3.x in
+turns, 8 seconds each, and stays with the version it finds. In 4.x channel 5 (AUX1) is the arm state
+of the transmitter, repeated on channel 14.
+
+**Binding phrases:** if the last number of the UID is odd, ExpressLRS inverts IQ. The ESP32-C3
+receiver handles both forms, the ESP32-S3 versions only even UIDs.
+
 ## Wiring
 
 ### ESP32-S3: servos

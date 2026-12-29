@@ -1,9 +1,8 @@
-/* See crsf.h. Follows SerialCRSF.cpp and crsf_protocol.h of ExpressLRS 3.5.5. */
+/* See crsf.h. Follows SerialCRSF.cpp and crsf_protocol.h of ExpressLRS 3.5.5 and 4.0.1. */
 #include "crsf.h"
 
 #include <string.h>
 
-#define RATE_250HZ  7    /* expresslrs_RFrates_e */
 #define SENSITIVITY (-108) /* dBm, of ExpressLRS at 250 Hz */
 
 /* Address, length, type, the payload that is already there, checksum of the type and payload. */
@@ -26,12 +25,12 @@ void crsf_channels_frame(uint8_t frame[CRSF_CHANNELS_FRAME], const uint16_t chan
     finish(frame, CRSF_CHANNELS_FRAME, 0x16);
 }
 
-void crsf_link_frame(uint8_t frame[CRSF_LINK_FRAME], int dbm, unsigned quality, int snr_db) {
+void crsf_link_frame(uint8_t frame[CRSF_LINK_FRAME], int dbm, unsigned quality, int snr_db, uint8_t rate) {
     memset(frame, 0, CRSF_LINK_FRAME); /* one antenna, transmitter power and downlink unknown */
     frame[3] = (uint8_t)-dbm;
     frame[5] = (uint8_t)quality;
     frame[6] = (uint8_t)(int8_t)snr_db;
-    frame[8] = RATE_250HZ;
+    frame[8] = rate;
     finish(frame, CRSF_LINK_FRAME, 0x14);
 }
 

@@ -1,10 +1,14 @@
-/* ELRSHOP for the ESP32-C3: follow an ExpressLRS 3.x transmitter at 250 Hz. Included by
+/* ELRSHOP for the ESP32-C3: follow an ExpressLRS 4.x or 3.x transmitter at 250 Hz. Included by
  * receiver.c. The commands, replies and automatic start are those of the ESP32-S3
  * (elrs_follow.h), except that only SF6 is supported. The channels go to a flight controller
  * as CRSF (elrs_output.h).
  *
  * One 160 MHz core does everything, so a packet is not recorded whole: 2 ms from the downchirps
  * to the end of the data are enough once its time is known.
+ *
+ * The two versions cannot hear each other. After power-up both are tried in turns, 4.x first.
+ * Once a transmitter has been followed its version stays until the next power-up. HOPLOCK ends
+ * with the version.
  *
  * In the slots that the transmitter leaves free it answers with the link statistics (telemetry):
  *
@@ -29,6 +33,9 @@
 #define FOLLOW_HOLD_US   5000000 /* keep hopping this long without a packet */
 #define FOLLOW_TRIAL     20u     /* packets that confirm a new lock. Before that, */
 #define FOLLOW_TRIAL_US  200000  /* give up sooner: an alias 16 MHz away can look right once. */
+#define FOLLOW_VERSION   4       /* of ExpressLRS, tried first */
+#define FOLLOW_VERSION_US 8000000 /* then the other one, until one has been followed */
+#define FOLLOW_HOME_MHZ  (2396 + ELRS_SYNC_CHANNEL) /* calibrated here, whatever the sync channel */
 #define FOLLOW_TLM_EARLY 200     /* us. The transmitter listens from the end of its last packet. */
 #define FOLLOW_TLM_READY 150     /* us from receiving to sending, without the tuning */
 #define FOLLOW_TLM_APART 16u     /* slots between answers: each one costs a control packet */
@@ -58,7 +65,11 @@ typedef struct {
     char queue[FOLLOW_QUEUE];
     unsigned head, tail;
     bool automatic, led_ours, midline, hybrid;
-    bool counted; /* the whole nonce is known, not only its place in the dwell */
+    bool counted; /* a sync packet gave the whole nonce, telemetry ratio and switch mode */
+    unsigned version, sync; /* of ExpressLRS, 3 or 4, and its sync channel */
+    bool proven;            /* that version has been followed */
+    int64_t version_us;     /* when its turn began */
+    elrs4_uplink_t uplink;
     wdt_hal_context_t watchdog;
     int64_t t; /* start of the packet with this nonce, in LORA_US */
     int32_t cfo, drift; /* drift: part of a time unit left over, 1/1024 */
@@ -103,9 +114,22 @@ static void follow_feed(follow_t *f) {
 }
 /* Telemetry ratio and switch mode, from a sync packet. */
 static void follow_settings(follow_t *f, const uint8_t *d) {
-    unsigned ratio = d[3] >> 1 & 7; /* 0 off, 1 is 1:128, 7 is 1:2 */
+    const uint8_t settings = d[f->version > 3 ? 4 : 3];
+    unsigned ratio = settings >> 1 & 7; /* 0 off, 1 is 1:128, 7 is 1:2 */
     f->denominator = ratio ? 1u << (8 - ratio) : 1;
-    f->hybrid = d[3] & 1;
+    f->hybrid = settings & 1;
+}
+/* Is it a sync packet of this link, on the sync channel? The CRC was right. */
+static bool follow_is_sync(const follow_t *f, const uint8_t *d) {
+    if (d[1] >= ELRS_HOPS || f->sequence[d[1]] != f->sync) return false;
+    if (f->version == 3) return d[4] == f->uid[1] && d[5] == f->uid[2];
+    return d[5] == f->uid[2] && !((d[6] ^ f->uid[3]) & 0xc0); /* the rest is for model match */
+}
+static void follow_version(follow_t *f, unsigned version) {
+    f->version = version;
+    f->version_us = esp_timer_get_time();
+    f->sync = elrs_sync_channel(version);
+    elrs_hop_sequence_of(version, f->uid, f->sequence);
 }
 /* Has the host asked to stop? An automatic run leaves the input to the command parser. */
 static bool follow_stop(const follow_t *f) {
@@ -183,13 +207,16 @@ static int follow_receive(follow_t *f, int64_t when, lora_packet_t *p) {
     int slot = -1;
     if (c.pairs) {
         *p = (lora_packet_t){.start = (int32_t)(f->t - c.start_us * LORA_US), .cfo = f->cfo};
-        if (lora_track(CAPTURE_IQ, c.pairs, p) && !p->failed) slot = elrs_check(p->data, f->uid, FOLLOW_HOP);
+        if (lora_track(CAPTURE_IQ, c.pairs, p) && !p->failed)
+            slot = f->version > 3 ? elrs4_check(p->data, f->uid) : elrs_check(p->data, f->uid, FOLLOW_HOP);
     } else
         f->failed++;
-    /* RC packets are keyed with their place in the dwell, sync packets carry the counter. */
+    /* All but sync packets are keyed with the counter in 4.x. */
+    if (f->version > 3 && slot >= 0 && (p->data[0] & 3) != 2) slot = slot == f->nonce ? 0 : -1;
+    /* RC packets are keyed with their place in the dwell in 3.x, sync packets carry the counter. */
     if (slot > 0 && (unsigned)slot - 1 != f->nonce % FOLLOW_HOP) slot = -1;
     if (slot == 0 && (p->data[0] & 3) == 2) {
-        if (p->data[1] != f->index || (p->data[2] ^ f->nonce) & (f->counted ? 255 : FOLLOW_HOP - 1))
+        if (p->data[1] != f->index || (p->data[2] ^ f->nonce) & (f->counted || f->version > 3 ? 255 : FOLLOW_HOP - 1))
             slot = -1;
         else {
             follow_settings(f, p->data);
@@ -219,19 +246,26 @@ static int follow_snr(const follow_t *f) {
     return snr > FOLLOW_TLM_SNR ? FOLLOW_TLM_SNR : (int)snr;
 }
 
+static void follow_report(const follow_t *f) {
+    output_link(f->heard_us, follow_dbm(f), f->quality, follow_snr(f), f->version > 3 ? CRSF_RATE4_250HZ : CRSF_RATE_250HZ);
+}
+
 /* Send the link statistics at the given time on the tuned channel. */
 static void follow_answer(follow_t *f, int64_t when) {
     uint8_t data[LORA_BYTES], symbols[LORA_DATA];
     f->answer = false;
     f->unanswered = 0;
     const int dbm = follow_dbm(f), snr = follow_snr(f);
-    elrs_link_stats(data, f->uid, f->quality, (unsigned)-dbm, snr);
+    if (f->version > 3)
+        elrs4_link_stats(data, f->uid, f->nonce, f->uplink.confirm, f->quality, (unsigned)-dbm, snr);
+    else
+        elrs_link_stats(data, f->uid, f->quality, (unsigned)-dbm, snr);
     lora_encode(data, symbols);
     const bool ready = lora_tx_begin(2400 + f->channel);
     do follow_pump(f);
     while (esp_timer_get_time() < when);
     const int64_t start = esp_timer_get_time();
-    if (ready) lora_tx_packet(symbols, f->cfo);
+    if (ready) lora_tx_packet(symbols, f->cfo, f->uid[3] & 1);
     lora_tx_end();
     f->channel = 255; /* tune again */
     if (!ready) {
@@ -253,7 +287,7 @@ static bool follow_place(follow_t *f) {
     const unsigned slots = f->slots, tried = f->tried;
     for (unsigned own = 1; own < 2; own--)
         for (unsigned i = 0; i < ELRS_HOPS && count < sizeof(places); i++)
-            if (f->sequence[i] % 16 == ELRS_SYNC_CHANNEL % 16 && (f->sequence[i] == ELRS_SYNC_CHANNEL) == own)
+            if (f->sequence[i] % 16 == f->sync % 16 && (f->sequence[i] == f->sync) == own)
                 places[count++] = (uint8_t)i;
     for (unsigned i = 0; i < 40 && hits < 3; i++) {
         lora_packet_t p;
@@ -290,13 +324,14 @@ static bool follow_acquire(follow_t *f, int64_t end) {
         if (now >= end || follow_stop(f)) break;
         follow_feed(f);
         follow_pump(f);
-        output_link(f->heard_us, follow_dbm(f), f->quality, follow_snr(f));
+        follow_report(f);
+        if (!f->proven && now - f->version_us > FOLLOW_VERSION_US) follow_version(f, 7 - f->version);
         if (rx_recalibration_stale()) {
             rx_ready = false;
             f->channel = 255;
         }
         prepare_rx();
-        follow_tune(f, ELRS_SYNC_CHANNEL);
+        follow_tune(f, f->sync);
         capture_run(FOLLOW_LOOK, &c);
         if (!c.pairs || !lora_preamble(CAPTURE_IQ, c.pairs, &boundary)) continue;
         /* The rest of this packet still has its sync word and data to come. */
@@ -309,30 +344,31 @@ static bool follow_acquire(follow_t *f, int64_t end) {
         if (!lora_find(CAPTURE_IQ, c.pairs, boundary + (int32_t)(looked - c.start_us) * LORA_US, &p)) continue;
         if (p.failed) continue;
         const uint8_t *d = p.data;
-        const int slot = elrs_check(d, f->uid, FOLLOW_HOP);
+        const int slot = f->version > 3 ? elrs4_check(d, f->uid) : elrs_check(d, f->uid, FOLLOW_HOP);
         if (slot < 0) continue;
         f->cfo = p.cfo;
         f->t = c.start_us * LORA_US + p.start;
         if ((d[0] & 3) == 2) {
-            if (d[4] != f->uid[1] || d[5] != f->uid[2] || d[1] >= ELRS_HOPS || f->sequence[d[1]] != ELRS_SYNC_CHANNEL)
-                continue;
+            if (!follow_is_sync(f, d)) continue;
             follow_settings(f, d);
             f->index = d[1];
             f->nonce = d[2];
             f->counted = locked = true;
-        } else if (slot > 0) {
-            /* Until a sync packet comes only the place in the dwell is known. */
-            f->nonce = (uint8_t)(slot - 1);
+        } else if (slot > 0 || f->version > 3) {
+            /* Until a sync packet comes 3.x tells only the place in the dwell, 4.x the whole counter. */
+            f->nonce = (uint8_t)(f->version > 3 ? slot : slot - 1);
             f->denominator = f->nonce & 1 ? 2 : 1;
             f->counted = false;
             locked = follow_place(f);
+            if (f->version > 3) f->denominator = 1; /* the sync packet that must come can be in any slot */
         }
     }
     f->acquire_us += esp_timer_get_time() - begin;
     if (locked) {
         char h[64];
         f->locks++;
-        follow_line(f, h, (unsigned)snprintf(h, sizeof(h), "HOPLOCK %" PRId64 " %u %u\n", f->t / LORA_US, f->nonce, f->index));
+        follow_line(f, h, (unsigned)snprintf(h, sizeof(h), "HOPLOCK %" PRId64 " %u %u %u\n", f->t / LORA_US, f->nonce, f->index,
+                                             f->version));
     }
     return locked;
 }
@@ -348,7 +384,7 @@ static bool follow_track(follow_t *f, int64_t end) {
         if (now - heard > (received_here < FOLLOW_TRIAL ? FOLLOW_TRIAL_US : FOLLOW_HOLD_US)) break;
         follow_feed(f);
         if (missed >= FOLLOW_DARK) follow_led(f, false);
-        output_link(f->heard_us, follow_dbm(f), f->quality, follow_snr(f));
+        follow_report(f);
         if (now >= end || follow_stop(f)) {
             more = false;
             break;
@@ -379,16 +415,19 @@ static bool follow_track(follow_t *f, int64_t end) {
             f->level = p.level * 256;
             f->share = p.quality * 256;
         }
-        received_here++;
+        if (++received_here >= FOLLOW_TRIAL) f->proven = true;
         heard = f->heard_us = received;
         follow_led(f, true);
-        if ((p.data[0] & 3) == 0) {
-            /* Without the packet counter the switch in this packet is unknown. */
+        /* In 4.x the answers of another receiver look like RC packets. Once the ratio is known their
+         * slots are left out. */
+        if ((p.data[0] & 3) == 0 && (f->counted || f->version == 3)) {
+            /* Without the packet counter and the switch mode the switch in this packet is unknown. */
             uint16_t fresh[ELRS_CHANNELS] = {0};
-            elrs_channels_crsf(p.data, f->nonce, f->denominator, f->hybrid, fresh);
+            elrs_channels_crsf(p.data, f->nonce, f->version > 3 ? 2 : f->denominator, f->hybrid, fresh);
             if (!f->counted) memset(fresh + 5, 0, sizeof(fresh) - 5 * sizeof(fresh[0]));
-            output_packet(fresh, follow_dbm(f), f->quality);
-        }
+            output_packet(fresh, follow_dbm(f), f->quality, f->version > 3);
+        } else if (f->version > 3 && (p.data[0] & 3) == 1)
+            elrs4_uplink(&f->uplink, p.data, received);
         f->valid++;
         char h[64];
         int k = snprintf(h, sizeof(h), "H %" PRId64 " %u %u ", (f->t + p.start) / LORA_US, f->nonce, f->index);
@@ -442,14 +481,15 @@ static const char *follow_run(const uint8_t uid[4], unsigned seconds) {
     f->telemetry = elrs_telemetry_load();
     if (!output_begin()) return "ERR uart\n";
     lora_init();
+    lora_invert(uid[3] & 1);
     follow_watchdog(f, true);
     /* Leave the pin alone if a GPIO command drives it. */
     f->led_ours = burst_gpio_unused(FOLLOW_LED_GPIO);
     follow_led(f, false);
     if (f->led_ours) gpio_set_direction(FOLLOW_LED_GPIO, GPIO_MODE_OUTPUT);
-    elrs_hop_sequence(uid, f->sequence);
+    follow_version(f, FOLLOW_VERSION);
     const unsigned old_mhz = frequency_mhz;
-    frequency_mhz = 2396 + ELRS_SYNC_CHANNEL;
+    frequency_mhz = FOLLOW_HOME_MHZ;
     rx_ready = false;
     prepare_rx();
     const int64_t end = seconds ? esp_timer_get_time() + (int64_t)seconds * 1000000 : INT64_MAX;

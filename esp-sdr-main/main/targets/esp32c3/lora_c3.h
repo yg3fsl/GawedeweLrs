@@ -24,6 +24,9 @@ typedef struct {
 } lora_packet_t;
 
 void lora_init(void);
+/* ExpressLRS inverts IQ if the last byte of the UID is odd: then every chirp runs the other way.
+ * Applies to all of the functions below. Carrier offsets keep their sign. */
+void lora_invert(bool on);
 /* 10 log10(v) in 1/16 dB, within 0.3 dB. v must not be 0. */
 int32_t lora_decibel(uint32_t v);
 /* Is a preamble in this short record? If so, *boundary is the start of one of its symbols, off by

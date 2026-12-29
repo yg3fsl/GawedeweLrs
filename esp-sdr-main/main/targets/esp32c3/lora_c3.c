@@ -21,6 +21,7 @@
 static int16_t cosine[TURN]; /* Q14 */
 static uint8_t reversed[CHIPS];
 static int32_t table_cfo;
+static bool mirrored; /* inverted IQ. Chips are then conjugated, and offsets inside this file negated. */
 typedef struct { int16_t re, im; } ci16_t;
 typedef struct { int32_t re, im; } ci32_t;
 static ci16_t ups[CHIPS], downs[CHIPS], twiddle[CHIPS / 2];
@@ -37,6 +38,8 @@ static void set_cfo(int32_t cfo) {
         downs[t] = unit(carrier + chirp);
     }
 }
+void lora_invert(bool on) { mirrored = on; }
+
 void lora_init(void) {
     for (int i = 0; i < TURN; i++) cosine[i] = (int16_t)lrintf(16384 * cosf(6.2831853f * i / TURN));
     for (int i = 0; i < CHIPS; i++) {
@@ -151,6 +154,8 @@ static symbol_t IRAM_ATTR symbol(const uint32_t *iq, uint32_t n, int32_t at, boo
         else if (m > top)
             top = m;
     }
+    if (mirrored)
+        for (int t = 0; t < CHIPS; t++) x[t].im = -x[t].im;
     int left = 0, right = 0;
     while (top << left < 1800 && left < 10) left++;
     while (top >> right > 3600) right++;
@@ -244,7 +249,7 @@ void lora_encode(const uint8_t data[LORA_BYTES], uint8_t symbols[LORA_DATA]) {
     }
 }
 
-bool IRAM_ATTR lora_track(const uint32_t *iq, uint32_t n, lora_packet_t *p) {
+static bool IRAM_ATTR track(const uint32_t *iq, uint32_t n, lora_packet_t *p) {
     const int32_t down = p->start + DATA_AT * LORA_SYMBOL, up = down + 9 * LORA_SYMBOL / 4;
     set_cfo(p->cfo);
     /* Two upchirps of value 1 follow the downchirps. Without a clear pair keep the given time. */
@@ -280,6 +285,13 @@ bool IRAM_ATTR lora_track(const uint32_t *iq, uint32_t n, lora_packet_t *p) {
     p->level = (int16_t)(level / p->symbols);
     unpack(value, p);
     return true;
+}
+
+bool IRAM_ATTR lora_track(const uint32_t *iq, uint32_t n, lora_packet_t *p) {
+    if (mirrored) p->cfo = -p->cfo;
+    const bool good = track(iq, n, p);
+    if (mirrored) p->cfo = -p->cfo;
+    return good;
 }
 
 /* The next run of three equal upchirps from *at on, seen through windows of one symbol. */
@@ -324,5 +336,7 @@ bool lora_find(const uint32_t *iq, uint32_t n, int32_t boundary, lora_packet_t *
     if (c.bin < 0 || d.bin < 0) return false;
     p->cfo = around(c.quality > d.quality ? c.peak : d.peak) / 2;
     p->start = at + p->cfo - LORA_PREAMBLE * LORA_SYMBOL;
-    return lora_track(iq, n, p);
+    const bool good = track(iq, n, p);
+    if (mirrored) p->cfo = -p->cfo;
+    return good;
 }
