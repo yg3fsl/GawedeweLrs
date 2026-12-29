@@ -19,6 +19,9 @@ unsigned elrs_sync_channel(unsigned version);
 void elrs_hop_sequence_of(unsigned version, const uint8_t uid[4], uint8_t sequence[ELRS_HOPS]);
 /* The nonce that a 4.x packet is keyed with, 0 for a sync packet, -1 for a wrong CRC. */
 int elrs4_check(const uint8_t data[8], const uint8_t uid[4]);
+/* The version, 3 or 4, of the transmitter of a sync packet, whatever its UID is, or 0 for other
+ * packets. tail gets the last two bytes of that UID, without the upper two bits of the first. */
+unsigned elrs_sync_origin(const uint8_t data[8], uint8_t tail[2]);
 /* The 4.x link statistics. confirm acknowledges uplink data, see elrs4_uplink. */
 void elrs4_link_stats(uint8_t data[8], const uint8_t uid[4], uint8_t nonce, bool confirm, unsigned quality,
                       unsigned weakness_dbm, int snr_db);

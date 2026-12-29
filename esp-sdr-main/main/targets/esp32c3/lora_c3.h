@@ -24,7 +24,7 @@ typedef struct {
 } lora_packet_t;
 
 void lora_init(void);
-/* ExpressLRS inverts IQ if the last byte of the UID is odd: then every chirp runs the other way.
+/* ExpressLRS inverts IQ for every other UID: then every chirp runs the other way.
  * Applies to all of the functions below. Carrier offsets keep their sign. */
 void lora_invert(bool on);
 /* 10 log10(v) in 1/16 dB, within 0.3 dB. v must not be 0. */
@@ -32,6 +32,11 @@ int32_t lora_decibel(uint32_t v);
 /* Is a preamble in this short record? If so, *boundary is the start of one of its symbols, off by
  * the carrier offset. */
 bool lora_preamble(const uint32_t *iq, uint32_t n, int32_t *boundary);
+/* The strongest signal of any kind that lora_preamble met in its record, as lora_packet_t.level. */
+int32_t lora_loudness(void);
+/* Is there LoRa of the same bandwidth at another packet rate in this record? Gives its spreading
+ * factor: 5 for 500 and 333 Hz, 7 for 150 and 100 Hz, 8 for 50 Hz, or 0. */
+unsigned lora_other_rate(const uint32_t *iq, uint32_t n);
 /* Decode a packet from a symbol boundary that lora_preamble found, moved to the time of this
  * record. The record must hold the sync word, the downchirps and 11 data symbols. */
 bool lora_find(const uint32_t *iq, uint32_t n, int32_t boundary, lora_packet_t *p);

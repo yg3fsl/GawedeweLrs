@@ -25,6 +25,8 @@ static bool mirrored; /* inverted IQ. Chips are then conjugated, and offsets ins
 typedef struct { int16_t re, im; } ci16_t;
 typedef struct { int32_t re, im; } ci32_t;
 static ci16_t ups[CHIPS], downs[CHIPS], twiddle[CHIPS / 2];
+static ci16_t others[3][CHIPS]; /* upchirps of SF5, SF7 and SF8 */
+static int32_t loudest;
 
 static ci16_t unit(int32_t phase) {
     return (ci16_t){cosine[phase & (TURN - 1)], cosine[(phase - TURN / 4) & (TURN - 1)]};
@@ -47,6 +49,7 @@ void lora_init(void) {
         for (int b = 0; b < 6; b++) r |= (i >> b & 1) << (5 - b);
         reversed[i] = (uint8_t)r;
         if (i < CHIPS / 2) twiddle[i] = unit(-16 * i);
+        for (int k = 0; k < 3; k++) others[k][i] = unit(512 * i - (k ? 8 >> k : 16) * i * i);
     }
     table_cfo = 1;
     set_cfo(0);
@@ -110,9 +113,10 @@ typedef struct {
     int32_t level;   /* 1/16 dB */
     int32_t peak;    /* 1/256 bins, only if asked for */
     int32_t quality; /* percent of the energy */
+    int32_t power;   /* 1/16 dB: like level, of everything on the channel */
 } symbol_t;
 
-static symbol_t IRAM_ATTR symbol(const uint32_t *iq, uint32_t n, int32_t at, bool down, bool fine) {
+static symbol_t IRAM_ATTR symbol(const uint32_t *iq, uint32_t n, int32_t at, const ci16_t *chirp, bool fine) {
     ci32_t x[CHIPS];
     symbol_t s = {.bin = -1};
     at += 6; /* round */
@@ -145,6 +149,7 @@ static symbol_t IRAM_ATTR symbol(const uint32_t *iq, uint32_t n, int32_t at, boo
             i++;
         }
     }
+    s.power = 2 * lora_decibel((uint32_t)(sum / CHIPS) | 1) - 416 - gain_level(gain); /* 20 * amplitude: 26.02 dB */
     /* Blank impulses, then use the full range of the FFT. */
     const int32_t limit = sum * 5 / (2 * CHIPS);
     for (int t = 0; t < CHIPS; t++) {
@@ -159,7 +164,6 @@ static symbol_t IRAM_ATTR symbol(const uint32_t *iq, uint32_t n, int32_t at, boo
     int left = 0, right = 0;
     while (top << left < 1800 && left < 10) left++;
     while (top >> right > 3600) right++;
-    const ci16_t *chirp = down ? downs : ups;
     for (int t = 0; t < CHIPS; t++) {
         const int32_t re = x[t].re * (1 << left) >> right, im = x[t].im * (1 << left) >> right;
         x[t].re = (re * chirp[t].re - im * chirp[t].im) >> 14;
@@ -253,7 +257,7 @@ static bool IRAM_ATTR track(const uint32_t *iq, uint32_t n, lora_packet_t *p) {
     const int32_t down = p->start + DATA_AT * LORA_SYMBOL, up = down + 9 * LORA_SYMBOL / 4;
     set_cfo(p->cfo);
     /* Two upchirps of value 1 follow the downchirps. Without a clear pair keep the given time. */
-    const symbol_t a = symbol(iq, n, up, false, true), b = symbol(iq, n, up + LORA_SYMBOL, false, true);
+    const symbol_t a = symbol(iq, n, up, ups, true), b = symbol(iq, n, up + LORA_SYMBOL, ups, true);
     const int32_t ea = around(a.peak - 256), eb = around(b.peak - 256);
     const bool pair = a.quality > 25 && b.quality > 25 && absolute(ea - eb) < 256; /* may be further off */
     const int32_t most = (pair ? 12 : 3) * 256;
@@ -262,7 +266,7 @@ static bool IRAM_ATTR track(const uint32_t *iq, uint32_t n, lora_packet_t *p) {
     int32_t late = ga && gb ? (ea + eb) / 2 : ga ? ea : gb ? eb : 0;
     /* A downchirp moves the other way, which tells a drifting carrier from a drifting clock. */
     if (ga && gb && absolute(ea - eb) < 128) {
-        const symbol_t d = symbol(iq, n, down + LORA_SYMBOL, true, true);
+        const symbol_t d = symbol(iq, n, down + LORA_SYMBOL, downs, true);
         const int32_t ed = around(d.peak);
         if (d.bin >= 0 && d.quality > 40 && absolute(ed) < 12 * 256) {
             const int32_t carrier = (late + ed) / 2;
@@ -274,7 +278,7 @@ static bool IRAM_ATTR track(const uint32_t *iq, uint32_t n, lora_packet_t *p) {
     uint8_t value[LORA_DATA];
     int32_t at = up - late + 2 * LORA_SYMBOL, quality = 0, level = 0;
     for (p->symbols = 0; p->symbols < LORA_DATA; p->symbols++, at += LORA_SYMBOL) {
-        const symbol_t s = symbol(iq, n, at, false, false);
+        const symbol_t s = symbol(iq, n, at, ups, false);
         if (s.bin < 0) break;
         value[p->symbols] = (uint8_t)s.bin;
         quality += s.quality;
@@ -298,8 +302,9 @@ bool IRAM_ATTR lora_track(const uint32_t *iq, uint32_t n, lora_packet_t *p) {
 static bool run_of_ups(const uint32_t *iq, uint32_t n, int32_t *at, int32_t *peak) {
     symbol_t before[2] = {{.bin = -1}, {.bin = -1}};
     for (;; *at += LORA_SYMBOL) {
-        const symbol_t s = symbol(iq, n, *at, false, true);
+        const symbol_t s = symbol(iq, n, *at, ups, true);
         if (s.bin < 0) return false;
+        if (s.power > loudest) loudest = s.power;
         if (s.quality > 25 && before[0].quality > 25 && before[1].quality > 25 &&
             absolute(around(s.peak - before[0].peak)) < 200 && absolute(around(s.peak - before[1].peak)) < 200) {
             *peak = s.peak;
@@ -313,9 +318,30 @@ static bool run_of_ups(const uint32_t *iq, uint32_t n, int32_t *at, int32_t *pea
 bool lora_preamble(const uint32_t *iq, uint32_t n, int32_t *boundary) {
     int32_t at = 140, peak;
     set_cfo(0);
+    loudest = INT32_MIN;
     if (!run_of_ups(iq, n, &at, &peak)) return false;
     *boundary = at - peak;
     return true;
+}
+
+int32_t lora_loudness(void) { return loudest; }
+
+/* From one window to the next, 64 chips later, a chirp of SF5, SF7 or SF8 moves on by 128, 32 or
+ * 16 bins. */
+unsigned lora_other_rate(const uint32_t *iq, uint32_t n) {
+    const bool before = mirrored;
+    unsigned found = 0;
+    for (unsigned i = 0; i < 6 && !found; i++) {
+        const unsigned k = i / 2;
+        mirrored = i & 1;
+        const symbol_t a = symbol(iq, n, 140 + LORA_SYMBOL, others[k], false);
+        if (a.bin < 0 || a.quality < 30) continue;
+        const symbol_t b = symbol(iq, n, 140 + 2 * LORA_SYMBOL, others[k], false);
+        const int off = ((b.bin - a.bin - (k ? 64 >> k : 0) + 32) & 63) - 32;
+        if (b.bin >= 0 && b.quality >= 30 && off >= -2 && off <= 2) found = k ? 6 + k : 5;
+    }
+    mirrored = before;
+    return found;
 }
 
 bool lora_find(const uint32_t *iq, uint32_t n, int32_t boundary, lora_packet_t *p) {
@@ -324,15 +350,15 @@ bool lora_find(const uint32_t *iq, uint32_t n, int32_t boundary, lora_packet_t *
     while (at < 140) at += LORA_SYMBOL;
     for (unsigned i = 0;; i++, at += LORA_SYMBOL) {
         if (i > LORA_PREAMBLE + 3) return false;
-        const symbol_t a = symbol(iq, n, at, false, true);
+        const symbol_t a = symbol(iq, n, at, ups, true);
         if (a.bin < 0) return false;
         if (absolute(around(a.peak - 8 * 256)) > 500) continue;
-        const symbol_t b = symbol(iq, n, at + LORA_SYMBOL, false, true);
+        const symbol_t b = symbol(iq, n, at + LORA_SYMBOL, ups, true);
         if (absolute(around(b.peak - 16 * 256)) < 500) break;
     }
     /* Upchirps read zero here, so downchirps read twice the carrier offset. */
-    const symbol_t c = symbol(iq, n, at + 2 * LORA_SYMBOL, true, true);
-    const symbol_t d = symbol(iq, n, at + 3 * LORA_SYMBOL, true, true);
+    const symbol_t c = symbol(iq, n, at + 2 * LORA_SYMBOL, downs, true);
+    const symbol_t d = symbol(iq, n, at + 3 * LORA_SYMBOL, downs, true);
     if (c.bin < 0 || d.bin < 0) return false;
     p->cfo = around(c.quality > d.quality ? c.peak : d.peak) / 2;
     p->start = at + p->cfo - LORA_PREAMBLE * LORA_SYMBOL;

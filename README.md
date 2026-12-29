@@ -45,8 +45,12 @@ telemetry ratio from the table.
 turns, 8 seconds each, and stays with the version it finds. In 4.x channel 5 (AUX1) is the arm state
 of the transmitter, repeated on channel 14.
 
-**Binding phrases:** if the last number of the UID is odd, ExpressLRS inverts IQ. The ESP32-C3
-receiver handles both forms, the ESP32-S3 versions only even UIDs.
+**Binding phrases:** depending on the last number of the UID, odd or even, ExpressLRS inverts IQ.
+The ESP32-C3 receiver finds out which form a transmitter uses, the ESP32-S3 versions follow only one.
+
+**No connection?** While the ESP32-C3 searches it prints what it hears on the serial port: `SCAN`
+and `OTHER` lines tell a wrong packet rate, another binding phrase and silence apart. See
+`elrs_c3.h`.
 
 ## Wiring
 

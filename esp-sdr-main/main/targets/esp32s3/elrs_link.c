@@ -67,15 +67,36 @@ void elrs_link_stats(uint8_t data[8], const uint8_t uid[4], unsigned quality, un
 /* What the 14 bits of a 4.x CRC start from, without the nonce. */
 static unsigned elrs4_key(const uint8_t uid[4]) { return ((unsigned)(uid[2] ^ 4) << 8 | uid[3]) & 0x3fff; }
 
-/* The CRC run backwards ends at the value it started from, which holds the nonce. */
-int elrs4_check(const uint8_t data[8], const uint8_t uid[4]) {
+/* The CRC run backwards ends at the value it started from. */
+static unsigned crc_start(const uint8_t data[8]) {
     unsigned crc = (unsigned)(data[0] >> 2) << 8 | data[7];
     for (unsigned i = 7; i--;) {
         for (unsigned b = 0; b < 8; b++) crc = crc & 1 ? (crc ^ POLYNOMIAL) >> 1 | 0x2000 : crc >> 1;
         crc ^= (unsigned)(i ? data[i] : data[0] & 3) << 6;
     }
-    crc ^= elrs4_key(uid);
+    return crc;
+}
+
+/* In 4.x that value holds the nonce. */
+int elrs4_check(const uint8_t data[8], const uint8_t uid[4]) {
+    const unsigned crc = crc_start(data) ^ elrs4_key(uid);
     return crc > 255 || ((data[0] & 3) == 2 && crc) ? -1 : (int)crc;
+}
+
+/* A sync packet holds the end of the UID twice, in the open and in the CRC. */
+unsigned elrs_sync_origin(const uint8_t data[8], uint8_t tail[2]) {
+    if ((data[0] & 3) != 2 || data[1] >= ELRS_HOPS) return 0;
+    const unsigned start = crc_start(data);
+    for (unsigned version = 4; version > 2; version--) {
+        const unsigned key = start ^ (version > 3 ? 4u << 8 : OTA_VERSION);
+        /* The last byte can be changed by model match, all but its upper bits. */
+        if ((data[5] & 63) != key >> 8 || (data[6] ^ key) & 0xc0) continue;
+        if (version > 3 ? data[3] > 40 || data[4] & 128 : data[3] >> 4 > 9) continue;
+        tail[0] = (uint8_t)(key >> 8);
+        tail[1] = (uint8_t)key;
+        return version;
+    }
+    return 0;
 }
 
 void elrs4_link_stats(uint8_t data[8], const uint8_t uid[4], uint8_t nonce, bool confirm, unsigned quality,

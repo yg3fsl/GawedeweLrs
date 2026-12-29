@@ -8,7 +8,19 @@
  *
  * The two versions cannot hear each other. After power-up both are tried in turns, 4.x first.
  * Once a transmitter has been followed its version stays until the next power-up. HOPLOCK ends
- * with the version.
+ * with the version and 1 for inverted IQ.
+ *
+ * The transmitter also inverts IQ or not, depending on its UID. Both are tried in turns as well.
+ *
+ * While it searches the receiver reports every two seconds what it hears on the sync channel, where
+ * every transmitter comes by each 1.3 s at 250 Hz, whatever its UID:
+ *
+ *   START reason 2      a run begins. The reason of the last reset, and the version of these lines
+ *   SCAN version looks normal inverted packets sf5 sf7 sf8 dbm
+ *                       short records, those with a 250 Hz preamble of either polarity, packets
+ *                       decoded, records with LoRa of another rate, strongest signal of any kind
+ *   OTHER version a b inverted rate
+ *                       a transmitter with another UID, which ends in a (its lower 6 bits) and b
  *
  * In the slots that the transmitter leaves free it answers with the link statistics (telemetry):
  *
@@ -21,6 +33,7 @@
 #include "lora_c3.h"
 #include "lora_tx.h"
 #include "driver/gpio.h"
+#include "esp_system.h"
 #include "hal/wdt_hal.h"
 #include "soc/rtc.h"
 
@@ -35,6 +48,8 @@
 #define FOLLOW_TRIAL_US  200000  /* give up sooner: an alias 16 MHz away can look right once. */
 #define FOLLOW_VERSION   4       /* of ExpressLRS, tried first */
 #define FOLLOW_VERSION_US 8000000 /* then the other one, until one has been followed */
+#define FOLLOW_SCAN_US   2000000 /* between reports of the search */
+#define FOLLOW_OTHER     8u      /* every 8th record is examined for other packet rates */
 #define FOLLOW_HOME_MHZ  (2396 + ELRS_SYNC_CHANNEL) /* calibrated here, whatever the sync channel */
 #define FOLLOW_TLM_EARLY 200     /* us. The transmitter listens from the end of its last packet. */
 #define FOLLOW_TLM_READY 150     /* us from receiving to sending, without the tuning */
@@ -67,9 +82,16 @@ typedef struct {
     bool automatic, led_ours, midline, hybrid;
     bool counted; /* a sync packet gave the whole nonce, telemetry ratio and switch mode */
     unsigned version, sync; /* of ExpressLRS, 3 or 4, and its sync channel */
-    bool proven;            /* that version has been followed */
+    bool inverted;          /* IQ */
+    bool proven;            /* that version and polarity have been followed */
     int64_t version_us;     /* when its turn began */
     elrs4_uplink_t uplink;
+    struct {
+        unsigned looks, preambles[2], packets, others[3];
+        int32_t loudest;
+        int64_t since_us;
+        bool told; /* of another transmitter */
+    } scan;
     wdt_hal_context_t watchdog;
     int64_t t; /* start of the packet with this nonce, in LORA_US */
     int32_t cfo, drift; /* drift: part of a time unit left over, 1/1024 */
@@ -265,7 +287,7 @@ static void follow_answer(follow_t *f, int64_t when) {
     do follow_pump(f);
     while (esp_timer_get_time() < when);
     const int64_t start = esp_timer_get_time();
-    if (ready) lora_tx_packet(symbols, f->cfo, f->uid[3] & 1);
+    if (ready) lora_tx_packet(symbols, f->cfo, f->inverted);
     lora_tx_end();
     f->channel = 255; /* tune again */
     if (!ready) {
@@ -309,6 +331,28 @@ static bool follow_place(follow_t *f) {
     return hits >= 3;
 }
 
+/* What was heard since the last report. */
+static void follow_scanned(follow_t *f, int64_t now) {
+    if (now - f->scan.since_us < FOLLOW_SCAN_US) return;
+    char h[96];
+    if (f->scan.looks)
+        follow_line(f, h, (unsigned)snprintf(h, sizeof(h), "SCAN %u %u %u %u %u %u %u %u %d\n", f->version, f->scan.looks,
+                                             f->scan.preambles[0], f->scan.preambles[1], f->scan.packets, f->scan.others[0],
+                                             f->scan.others[1], f->scan.others[2], FOLLOW_TLM_ZERO + (int)(f->scan.loudest >> 4)));
+    memset(&f->scan, 0, sizeof(f->scan));
+    f->scan.loudest = INT32_MIN;
+    f->scan.since_us = now;
+}
+static void follow_stranger(follow_t *f, const uint8_t *d) {
+    uint8_t tail[2];
+    const unsigned version = elrs_sync_origin(d, tail);
+    if (!version || f->scan.told || (version == f->version && tail[0] == (f->uid[2] & 63) && tail[1] == f->uid[3])) return;
+    char h[64];
+    f->scan.told = true;
+    follow_line(f, h, (unsigned)snprintf(h, sizeof(h), "OTHER %u %u %u %u %u\n", version, tail[0], tail[1], f->inverted,
+                                         version > 3 ? d[3] : d[3] >> 4));
+}
+
 /* Wait on the sync channel for any packet of this link. A sync packet gives the place in the hop
  * sequence and the packet counter. After an RC packet follow_place finds the
  * place. Returns false when the run is over. */
@@ -316,6 +360,7 @@ static bool follow_acquire(follow_t *f, int64_t end) {
     const int64_t begin = esp_timer_get_time();
     bool locked = false;
     f->channel = 255;
+    f->scan.since_us = 0;
     while (!locked) {
         const int64_t now = esp_timer_get_time();
         capture_t c;
@@ -325,6 +370,7 @@ static bool follow_acquire(follow_t *f, int64_t end) {
         follow_feed(f);
         follow_pump(f);
         follow_report(f);
+        follow_scanned(f, now);
         if (!f->proven && now - f->version_us > FOLLOW_VERSION_US) follow_version(f, 7 - f->version);
         if (rx_recalibration_stale()) {
             rx_ready = false;
@@ -332,8 +378,18 @@ static bool follow_acquire(follow_t *f, int64_t end) {
         }
         prepare_rx();
         follow_tune(f, f->sync);
+        if (!f->proven) f->inverted = !f->inverted;
+        lora_invert(f->inverted);
         capture_run(FOLLOW_LOOK, &c);
-        if (!c.pairs || !lora_preamble(CAPTURE_IQ, c.pairs, &boundary)) continue;
+        if (!c.pairs) continue;
+        const bool preamble = lora_preamble(CAPTURE_IQ, c.pairs, &boundary);
+        if (lora_loudness() > f->scan.loudest) f->scan.loudest = lora_loudness();
+        if (++f->scan.looks % FOLLOW_OTHER == 0 && !preamble && !f->proven) {
+            const unsigned sf = lora_other_rate(CAPTURE_IQ, c.pairs);
+            if (sf) f->scan.others[sf == 5 ? 0 : sf - 6]++;
+        }
+        if (!preamble) continue;
+        f->scan.preambles[f->inverted]++;
         /* The rest of this packet still has its sync word and data to come. */
         const int64_t looked = c.start_us;
         capture_run(FOLLOW_PAIRS, &c);
@@ -343,9 +399,13 @@ static bool follow_acquire(follow_t *f, int64_t end) {
         }
         if (!lora_find(CAPTURE_IQ, c.pairs, boundary + (int32_t)(looked - c.start_us) * LORA_US, &p)) continue;
         if (p.failed) continue;
+        f->scan.packets++;
         const uint8_t *d = p.data;
         const int slot = f->version > 3 ? elrs4_check(d, f->uid) : elrs_check(d, f->uid, FOLLOW_HOP);
-        if (slot < 0) continue;
+        if (slot < 0) {
+            follow_stranger(f, d);
+            continue;
+        }
         f->cfo = p.cfo;
         f->t = c.start_us * LORA_US + p.start;
         if ((d[0] & 3) == 2) {
@@ -367,8 +427,8 @@ static bool follow_acquire(follow_t *f, int64_t end) {
     if (locked) {
         char h[64];
         f->locks++;
-        follow_line(f, h, (unsigned)snprintf(h, sizeof(h), "HOPLOCK %" PRId64 " %u %u %u\n", f->t / LORA_US, f->nonce, f->index,
-                                             f->version));
+        follow_line(f, h, (unsigned)snprintf(h, sizeof(h), "HOPLOCK %" PRId64 " %u %u %u %u\n", f->t / LORA_US, f->nonce, f->index,
+                                             f->version, f->inverted));
     }
     return locked;
 }
@@ -481,13 +541,16 @@ static const char *follow_run(const uint8_t uid[4], unsigned seconds) {
     f->telemetry = elrs_telemetry_load();
     if (!output_begin()) return "ERR uart\n";
     lora_init();
-    lora_invert(uid[3] & 1);
     follow_watchdog(f, true);
     /* Leave the pin alone if a GPIO command drives it. */
     f->led_ours = burst_gpio_unused(FOLLOW_LED_GPIO);
     follow_led(f, false);
     if (f->led_ours) gpio_set_direction(FOLLOW_LED_GPIO, GPIO_MODE_OUTPUT);
     follow_version(f, FOLLOW_VERSION);
+    {
+        char h[32];
+        follow_line(f, h, (unsigned)snprintf(h, sizeof(h), "START %d 2\n", (int)esp_reset_reason()));
+    }
     const unsigned old_mhz = frequency_mhz;
     frequency_mhz = FOLLOW_HOME_MHZ;
     rx_ready = false;
