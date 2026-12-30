@@ -1,213 +1,176 @@
-<div align="center">
-  <img src="assets/logo.webp" alt="Hoarder Aerospace ChiplessLRS animated logo" width="640" />
+# GawedeweLrs v4.0.1
 
-  <p><strong>An ExpressLRS receiver with no radio chip</strong></p>
-  <p>An ESP32 receives ExpressLRS 2.4 GHz packets with its own Wi-Fi radio.<br>The XIAO ESP32-S3 is a USB joystick for simulators or drives six servos, the ESP32-C3 SuperMini feeds a flight controller.</p>
+Receiver ExpressLRS (ELRS) 2,4 GHz yang hanya memakai **ESP32-C3 SuperMini**, tanpa chip radio LoRa. Sinyal remot diterima lewat radio Wi-Fi di dalam ESP32-C3, lalu dikirim ke flight controller dalam bentuk **CRSF**.
 
-  <p>
-    <a href="https://www.youtube.com/@hoardersam10"><img src="https://img.shields.io/badge/YouTube-Channel-FF0000?logo=youtube&amp;logoColor=white" alt="YouTube channel" /></a>
-    <img src="https://img.shields.io/badge/chip-ESP32--S3%20%7C%20ESP32--C3-111111" alt="ESP32-S3 and ESP32-C3" />
-    <img src="https://img.shields.io/badge/input-ELRS%203.x-6f42c1" alt="ELRS 3.x" />
-    <img src="https://img.shields.io/badge/output-USB%20joystick%20%7C%20PWM%20%7C%20CRSF-orange" alt="USB joystick, PWM and CRSF" />
-  </p>
+Nama *gawe dewe* artinya "buat sendiri". Proyek ini saya mulai karena ingin mencoba [ChiplessLRS](https://github.com/HoarderSam/ChiplessLRS), tetapi receiver-nya tidak mau tersambung ke remot saya. Dari situ firmware-nya saya kembangkan supaya mendukung ELRS 4.x, bisa menjelaskan kenapa tidak tersambung, dan bisa dipasang dari Windows tanpa mengetik perintah.
 
-  <p>
-    <img src="assets/banner.jpg" alt="A standard ExpressLRS receiver with two chips next to ChiplessLRS on a XIAO ESP32-S3 with one chip" width="100%" />
-  </p>
+GawedeweLrs adalah **versi modifikasi dari ChiplessLRS** karya HoarderSam, dengan lisensi yang sama (GPL-3.0). Ini bukan produk resmi ExpressLRS. Angka v4.0.1 mengikuti versi ELRS yang didukung.
 
-  <p><strong>The only hardware you need:</strong> <a href="https://link.amazon/B0fY0fiEX">Seeed Studio XIAO ESP32-S3 on Amazon</a>, or an <a href="https://tinyurl.com/C3superminii">ESP32-C3 SuperMini</a> board</p>
-</div>
+> **Peringatan:** ini receiver eksperimen. Jangkauannya belum pernah diukur dan belum diuji terbang. Lepas baling-baling selama pengujian, dan jangan menerbangkannya di dekat orang.
 
----
+## English summary
 
-## What it is
+GawedeweLrs turns a bare ESP32-C3 SuperMini into an experimental 2.4 GHz ExpressLRS receiver with CRSF output and link telemetry, with no LoRa chip. It is a modified version of [ChiplessLRS](https://github.com/HoarderSam/ChiplessLRS) by HoarderSam (GPL-3.0). I added ExpressLRS 4.x support, automatic IQ polarity, a diagnosis of failed connections, and a Windows configurator in English and Indonesian. On my hardware with ExpressLRS 4.0.1 both the RC link and the telemetry work well. Set the transmitter to 250 Hz, Wide. It has not been flight tested and its range is unknown.
 
-ExpressLRS receivers normally pair a microcontroller with a dedicated LoRa radio chip.
-ChiplessLRS has none: the ESP32 captures raw samples from its own 2.4 GHz Wi-Fi receiver,
-demodulates the LoRa packets in software and follows the transmitter's frequency hopping.
+## Yang saya tambahkan
 
-There are three versions:
+| Fitur | Keterangan |
+|---|---|
+| ELRS 4.x | Sudah saya coba dengan ELRS 4.0.1. ELRS 3.x tetap didukung, versinya dicari otomatis |
+| Polaritas IQ otomatis | Semua binding phrase bisa dipakai, UID ganjil maupun genap |
+| Diagnosis | Membedakan packet rate salah, binding phrase berbeda, dan tidak ada sinyal |
+| Configurator Windows | Pasang firmware, isi binding phrase, dan pantau koneksi dari satu menu |
 
-| | Servo PWM | CRSF | USB joystick |
-| --- | --- | --- | --- |
-| Board | XIAO ESP32-S3 | ESP32-C3 SuperMini | XIAO ESP32-S3 |
-| Output | Channels 1 to 6 as 50 Hz servo PWM | CRSF to a flight controller, all 12 channels | USB game controller with all 12 channels, for FPV simulators |
-| Signal loss | Servos go to the failsafe positions below | CRSF channels stop, so the flight controller applies its failsafe | After a second the sticks go to the middle, throttle and switches low |
-| Telemetry to the radio | None, it only receives | Link quality, signal strength and SNR | None, it only receives |
-| Telemetry ratio it was tested with | 1:2 | 1:64 | 1:64 |
+## Perangkat yang digunakan
 
-CRSF output for the ESP32-S3 is planned.
+- ESP32-C3 SuperMini
+- Kabel USB data
+- Remot atau modul TX ELRS 2,4 GHz
+- Flight controller dengan satu UART kosong
+- PC Windows 10 atau 11 untuk configurator
 
-**Transmitter settings:** ExpressLRS 3.x, 2.4 GHz, 250 Hz packet rate, Wide switch mode, and the
-telemetry ratio from the table.
+## Setting remot
 
-**ExpressLRS 4.x:** the ESP32-C3 receiver follows 4.x too. After power-up it tries 4.x and 3.x in
-turns, 8 seconds each, and stays with the version it finds. In 4.x channel 5 (AUX1) is the arm state
-of the transmitter, repeated on channel 14.
+| Pengaturan | Nilai |
+|---|---|
+| Frekuensi | 2,4 GHz |
+| Packet Rate | `250Hz` |
+| Switch Mode | `Wide` |
+| Versi ELRS | 4.x atau 3.x |
 
-**Binding phrases:** depending on the last number of the UID, odd or even, ExpressLRS inverts IQ.
-The ESP32-C3 receiver finds out which form a transmitter uses, the ESP32-S3 versions follow only one.
+Mode F500, F1000, D250, D500, dan mode "Full" tidak didukung.
 
-**No connection?** While the ESP32-C3 searches it prints what it hears on the serial port: `SCAN`
-and `OTHER` lines tell a wrong packet rate, another binding phrase and silence apart. See
-`elrs_c3.h`.
+## Cara pasang
 
-## Wiring
+1. Unduh `GawedeweLrs.zip` dari halaman **Releases**, lalu ekstrak seluruh isinya ke satu folder.
+2. Colok ESP32-C3 ke PC dengan kabel USB data.
+3. Jalankan `GawedeweLrs.bat`. Tekan **L** untuk bahasa Indonesia.
+4. Pilih menu **1** untuk memasang firmware.
+5. Isi binding phrase yang sama persis dengan di remot.
+6. Pilih menu **3**, lalu nyalakan remot. Receiver mulai mencari setelah sekitar 10 detik.
 
-### ESP32-S3: servos
-
-| Channel | XIAO pin | On signal loss |
-| --- | --- | --- |
-| 1 | D0 | 1500 µs |
-| 2 | D1 | 1500 µs |
-| 3 (throttle) | D2 | 988 µs |
-| 4 | D3 | 1500 µs |
-| 5 | D4 | 1500 µs |
-| 6 | D5 | 1500 µs |
-
-Power the servos from their own 5 V supply and connect its ground to the XIAO's GND.
-
-### ESP32-C3: flight controller
-
-| SuperMini pin | Flight controller |
-| --- | --- |
-| 5V | 5V |
-| G | GND |
-| TX or 21 (GPIO21) | RX pad of a free UART |
-| RX or 20 (GPIO20) | TX pad of the same UART |
-
-## Flash your own board
-
-### In your browser
-
-Open the **[ChiplessLRS web flasher](https://hoardersam.github.io/ChiplessLRS/)**
-
-### With esptool
-
-1. Install esptool: `pip install esptool`
-2. Plug in the board over USB-C and flash the full image (replace COM4 with your port).
-   ESP32-S3, USB joystick:
-
-   ```
-   python -m esptool --chip esp32s3 --port COM4 write-flash 0x0 release/ChiplessLRS-joystick-full.bin
-   ```
-
-   ESP32-S3, servo PWM:
-
-   ```
-   python -m esptool --chip esp32s3 --port COM4 write-flash 0x0 release/ChiplessLRS-full.bin
-   ```
-
-   ESP32-C3:
-
-   ```
-   python -m esptool --chip esp32c3 --port COM4 write-flash 0x0 release/ChiplessLRS-C3-full.bin
-   ```
-
-3. Open a serial terminal on the same port, with newline line endings, and enter your binding phrase.
-   The USB joystick has a new port number:
-
-   ```
-   ELRSPHRASE your binding phrase
-   ```
-
-   The board answers `OK`. Switch on your transmitter: the LED should light up within about 20 seconds.
-
-To update later without losing your binding, flash only the app:
-`write-flash 0x10000 release/ChiplessLRS-app.bin`, or `ChiplessLRS-joystick-app.bin` for the USB joystick
-and `ChiplessLRS-C3-app.bin` for the ESP32-C3. The two ESP32-S3 versions can replace each other this way.
-
-esptool can't restart a board that runs the USB joystick firmware. Send it the serial command
-`BOOTLOADER` first, or hold the B (BOOT) button while plugging it in. It then has another port number.
-
-| Serial command | What it does |
-| --- | --- |
-| `ELRSPHRASE <phrase>` | Store the binding phrase |
-| `ELRSUID?` | Is a binding stored? |
-| `ELRSUID CLEAR` | Forget the binding |
-| `ELRSTLM ON`, `ELRSTLM OFF`, `ELRSTLM?` | ESP32-C3 only: send telemetry to the radio, on by default |
-| `BOOTLOADER` | USB joystick only: restart, ready for flashing |
-| `ELRSOUT?` | Answers `ELRSOUT JOYSTICK` on the USB joystick, `ERR command` on the others |
-
-## Build it yourself
-
-Install [ESP-IDF 6.2](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/get-started/),
-then in `esp-sdr-main`, for the ESP32-S3 with servo PWM:
-
-```
-idf.py -DIDF_TARGET=esp32s3 "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.iqb" build
-```
-
-Flash `build/esp_sdr.bin` to 0x10000 as above. The second defaults file turns on the PSRAM that
-the receiver needs.
-
-For the ESP32-S3 as a USB joystick:
-
-```
-idf.py -B build-joystick -DSDKCONFIG=build-joystick/sdkconfig -DIDF_TARGET=esp32s3 "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.iqb;sdkconfig.defaults.joystick" build
-```
-
-Flash `build-joystick/esp_sdr.bin` to 0x10000.
-
-For the ESP32-C3:
-
-```
-idf.py -B build-c3 -DSDKCONFIG=build-c3/sdkconfig -DIDF_TARGET=esp32c3 build
-```
-
-Flash `build-c3/esp_sdr.bin` to 0x10000. The released C3 image was built with GCC 14 and newlib.
-The toolchain that ESP-IDF 6.2 installs has not been tried for it.
+File `.bat` tidak ditandatangani, jadi Windows bisa menampilkan peringatan. Isinya teks biasa dan bisa dibaca dengan Notepad.
 
 <details>
-<summary>SHA-256 of the images</summary>
+<summary>Pasang tanpa configurator</summary>
+
+Butuh Python dan esptool (`python -m pip install esptool`). Ganti `COM4` dengan port Anda.
 
 ```
-93376cc2ed2fd93e1a2f4dee7ede65d705feb7c4b27597714725733faddcb2ee  ChiplessLRS-joystick-full.bin
-c669e05d508a81fc2b539dbfdbab22808522f701d2e1242d67c01899e201c422  ChiplessLRS-joystick-app.bin
-ee1547ec67fb52654dfa293538c6572a6b395d1d78405980713d8c1ee29c98d5  ChiplessLRS-full.bin
-cf287cb85936b996e94e2df30f5042a0e76fd1404f9d8ab05ee547104ca0d7d7  ChiplessLRS-app.bin
-5e7168b3e89ad702f47a1e8ece6214ceb2889310ca89b69397f33fbd8bf02773  ChiplessLRS-C3-full.bin
-2be4faac0e59e69ee478c38ba3c9b236cacc4f65937914d80aa356e9d9e1ce05  ChiplessLRS-C3-app.bin
-b0aac73e99674fa29ca8e73e65267ca94f5e78094e3c3725e6aec245d51193f3  ChiplessLRS-boot.bin
-7f87c8866046fee9ff45e6bbf67c6afa0a3eaaacbcf838a7f852970e66f161f9  ChiplessLRS-C3-boot.bin
+python -m esptool --chip esp32c3 --port COM4 write-flash 0x0 firmware/GawedeweLrs-full.bin
 ```
 
-The two `boot` files are the first 36 KB of the full images, the bootloader and partition table. The web
-flasher writes them with an update.
+Untuk update tanpa menghapus binding phrase:
+
+```
+python -m esptool --chip esp32c3 --port COM4 write-flash 0x10000 firmware/GawedeweLrs-app.bin
+```
+
+Lalu kirim `ELRSPHRASE phrase anda` lewat serial monitor.
+
 </details>
 
-## Reading a radio with an ESP32-C3
+## Menu configurator
 
-[![ESP32-C3 reader receiving a LiteRadio 3](esp32c3-reader/docs/demo.webp)](esp32c3-reader/)
+| Menu | Fungsi |
+|---|---|
+| 1 | Pasang atau update firmware |
+| 2 | Isi binding phrase dan tampilkan UID |
+| 3 | Pantau koneksi: versi ELRS, paket per detik, LQ, dBm, stick, AUX1 |
+| 4 | Status receiver |
+| 5 | Telemetri ON/OFF |
+| 6 | Hapus binding phrase |
+| 7 | Pasang ulang dari nol |
+| 8 | Ganti port |
+| 9 | Wiring ke flight controller |
+| A | Tentang dan sumber |
+| L | Ganti bahasa |
 
-[esp32c3-reader/](esp32c3-reader/) shows a radio's sticks, switches and raw packets live on a computer.
-It is a bench tool, separate from the receivers described here.
+## Wiring ke flight controller
 
-## Repository
+![Wiring GawedeweLrs](docs/wiring-gawedewelrs.png)
 
-| Folder | Contents |
-| --- | --- |
-| [esp-sdr-main/](esp-sdr-main/) | Firmware source; the receivers are in `main/targets/esp32s3/` and `main/targets/esp32c3/` |
-| [release/](release/) | Firmware images |
-| [web/](web/) | Browser flasher, published to GitHub Pages; preview it with `python web/serve.py` |
-| [esp32c3-reader/](esp32c3-reader/) | Live radio reader with raw packets and a simulated drone, for a computer with an ESP32-C3. Tested with a LiteRadio 3 |
+| ESP32-C3 SuperMini | Flight controller | Fungsi |
+|---|---|---|
+| 5V | 5V | Catu daya |
+| G | GND | Ground |
+| GPIO21 (TX) | RX UART | Data CRSF |
+| GPIO20 (RX) | TX UART | Opsional, belum dipakai firmware ini |
 
-## Credits
+**Penting:**
+- Pastikan pad-nya benar-benar 5 V. Tegangan baterai (VBAT) merusak ESP32-C3.
+- Jangan colok USB ke ESP32-C3 selama mendapat daya dari flight controller.
+- Jauhkan antena dari karbon, VTX, dan kabel baterai.
 
-Built on [ESP-SDR](https://espargos.net/espsdr/) by ESPARGOS, which turns the ESP32's Wi-Fi
-receiver into a software-defined radio. The protocol follows the
-[ExpressLRS](https://github.com/ExpressLRS/ExpressLRS) 3.5.5 source, and the LoRa coding tables
-were checked against [gr-lora_sdr](https://github.com/tapparelj/gr-lora_sdr). The USB joystick uses
-[TinyUSB](https://github.com/hathach/tinyusb) (MIT license). The ESP32-C3 receiver
-records with the two-bank method of the [ESP32-C3 reader](esp32c3-reader/) by misaelzapata, and its
-transmitter follows the register use of [esp32-iq-tx](https://github.com/whstudio123/esp32-iq-tx).
-ChiplessLRS is not affiliated with the ExpressLRS project.
+## Setting Betaflight
 
-Developed with help from ChatGPT Codex and Claude.
+1. **Ports:** aktifkan **Serial Rx** di UART yang dipakai, lalu Save.
+2. **Receiver:** pilih **Serial (via UART)** dan protokol **CRSF**, lalu Save.
+3. **Modes:** pasang **ARM** di **AUX1**. Di ELRS 4.x, channel ini berisi status arm dari remot.
+4. Jika stick tidak bergerak, jalankan di CLI:
 
-As an Amazon Associate I earn from qualifying purchases.
+```
+set serialrx_inverted = OFF
+set serialrx_halfduplex = OFF
+save
+```
 
-## License
+**Uji failsafe tanpa baling-baling:** arm, naikkan throttle sedikit, lalu matikan remot. Motor harus berhenti. Jika tidak, jangan diterbangkan.
 
-GPL-3.0, see [LICENSE](LICENSE). ESP-SDR is licensed under the GPL-3.0,
-and ChiplessLRS is a modified version of it, changed in December 2026, under the same license.
+## Kalau tidak tersambung
+
+Buka menu 3 dan tunggu sekitar satu menit.
+
+| Pesan | Yang perlu dilakukan |
+|---|---|
+| `PACKET RATE-nya salah` | Ubah ke 250Hz dan Wide di Lua ExpressLRS |
+| `BINDING PHRASE-nya BERBEDA` | Isi ulang phrase, lalu cocokkan angka terakhir UID |
+| `tidak ada sinyal ELRS LoRa` | Periksa RF modul, frekuensi 2,4 GHz, dan packet rate |
+| `ada sinyal 250 Hz, tetapi rusak` | Atur jarak 1-2 meter dan jauhkan dari router Wi-Fi |
+| `Receiver tidak melaporkan apa-apa` | Update firmware lewat menu 1 |
+
+Saat melaporkan masalah, sertakan `GawedeweLrs-log.txt`. File itu tidak berisi binding phrase atau UID.
+
+## Status pengujian
+
+- **Di alat asli, ELRS 4.0.1:** ESP32-C3 saya tersambung ke remot. Sinyal RC dan data telemetri berjalan dengan baik.
+- Firmware diuji di PC lewat simulasi sinyal, dengan pemancar yang memakai kode protokol asli ELRS 3.6.4 dan 4.0.1.
+- Configurator diuji dengan board tiruan dalam 30 skenario.
+
+**Yang belum dikonfirmasi:**
+- Uji terbang dan jangkauan.
+- ELRS 3.x di alat asli. Sejauh ini baru lolos di simulasi.
+- Failsafe dan pembacaan CRSF di berbagai flight controller.
+- Merek remot dan board ESP32-C3 lain.
+
+**Keterbatasan:**
+- Hanya packet rate 250 Hz LoRa, 12 channel.
+- Voltase baterai dan GPS tidak dikirim ke remot, hanya kualitas sinyal.
+- Telemetri dipancarkan ESP32-C3 di 2,4 GHz. Ikuti aturan frekuensi di tempat Anda. Telemetri bisa dimatikan di menu 5.
+
+Kalau Anda mencobanya, silakan buka **Issue** dan ceritakan hasilnya: tipe remot, versi ELRS, dan jaraknya.
+
+## Struktur repository
+
+```text
+GawedeweLrs/
+├── README.md
+├── LICENSE
+├── configurator/   GawedeweLrs.bat
+├── firmware/       GawedeweLrs-app.bin, GawedeweLrs-full.bin
+├── docs/           diagram wiring
+└── esp-sdr-main/   kode sumber firmware
+```
+
+Kode receiver ESP32-C3 ada di `esp-sdr-main/main/targets/esp32c3`. Citra di `firmware/` dibuat dari commit `932372e` dengan ESP-IDF `25fe69f946` dan GCC 14.2.0 (newlib). Kode ESP32-S3 ikut dari proyek asal dan tidak saya kembangkan. Untuk ESP32-S3, pakai ChiplessLRS.
+
+## Sumber dan terima kasih
+
+- [ChiplessLRS](https://github.com/HoarderSam/ChiplessLRS) oleh HoarderSam (GPL-3.0), dasar dari proyek ini
+- [ESP-SDR](https://espargos.net/espsdr/) oleh ESPARGOS (GPL-3.0), dasar dari ChiplessLRS
+- [ExpressLRS](https://github.com/ExpressLRS/ExpressLRS) (GPL-3.0), protokol radionya
+- [esptool](https://github.com/espressif/esptool) oleh Espressif (GPL-2.0 atau lebih baru), disertakan di file ZIP
+
+## Lisensi
+
+GPL-3.0, lihat [LICENSE](LICENSE). GawedeweLrs adalah versi modifikasi dari ChiplessLRS, diubah pada Desember 2026, dengan lisensi yang sama.
