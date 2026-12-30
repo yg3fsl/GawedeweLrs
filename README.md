@@ -1,5 +1,7 @@
 # GawedeweLrs v4.0.1
 
+🌐 **Website:** [yg3fsl.github.io/GawedeweLrs](https://yg3fsl.github.io/GawedeweLrs/) · 📦 **Unduh:** [Releases](https://github.com/yg3fsl/GawedeweLrs/releases/tag/v4.0.1)
+
 Receiver ExpressLRS (ELRS) 2,4 GHz yang hanya memakai **ESP32-C3 SuperMini**, tanpa chip radio LoRa. Sinyal remot diterima lewat radio Wi-Fi di dalam ESP32-C3, lalu dikirim ke flight controller dalam bentuk **CRSF**.
 
 Nama *gawe dewe* artinya "buat sendiri". Proyek ini saya mulai karena ingin mencoba [ChiplessLRS](https://github.com/HoarderSam/ChiplessLRS), tetapi receiver-nya tidak mau tersambung ke remot saya. Dari situ firmware-nya saya kembangkan supaya mendukung ELRS 4.x, bisa menjelaskan kenapa tidak tersambung, dan bisa dipasang dari Windows tanpa mengetik perintah.
@@ -158,7 +160,7 @@ GawedeweLrs/
 ├── LICENSE
 ├── configurator/   GawedeweLrs.bat
 ├── firmware/       GawedeweLrs-app.bin, GawedeweLrs-full.bin
-├── docs/           diagram wiring
+├── docs/           halaman web dan diagram wiring
 └── esp-sdr-main/   kode sumber firmware
 ```
 

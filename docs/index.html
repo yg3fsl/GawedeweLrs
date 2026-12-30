@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GawedeweLrs v4.0.1 – $3 ExpressLRS receiver on an ESP32-C3, no LoRa chip</title>
+<meta name="description" content="GawedeweLrs turns a bare ESP32-C3 SuperMini, about $3 or Rp45,000, into an experimental 2.4 GHz ExpressLRS receiver with CRSF output. Works with ELRS 4.0.1. Free firmware, wiring and Windows configurator. By Haikal YG3FSL.">
+<meta name="keywords" content="ELRS, ExpressLRS, ELRS 4.0.1, ESP32-C3, SuperMini, receiver ELRS murah, cheap ELRS receiver, DIY ELRS receiver, CRSF, FPV, drone, Betaflight, YG3FSL">
+<meta name="author" content="Haikal YG3FSL">
+<link rel="canonical" href="https://yg3fsl.github.io/GawedeweLrs/">
+<link rel="alternate" hreflang="en" href="https://yg3fsl.github.io/GawedeweLrs/">
+<link rel="alternate" hreflang="id" href="https://yg3fsl.github.io/GawedeweLrs/?lang=id">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23070a08'/%3E%3Cg fill='none' stroke='%236dff8a' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 15a14 14 0 0 1 20 0M11 20a7 7 0 0 1 10 0'/%3E%3C/g%3E%3Ccircle cx='16' cy='25' r='2.4' fill='%23ff8a1a'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:title" content="GawedeweLrs v4.0.1 – an ExpressLRS receiver for about $3">
+<meta property="og:description" content="A bare ESP32-C3 SuperMini as an ELRS 4.0.1 receiver, no LoRa chip. Receiver ELRS modal sekitar Rp45 ribu. Free firmware, wiring and Windows configurator.">
+<meta property="og:url" content="https://yg3fsl.github.io/GawedeweLrs/">
+<meta property="og:image" content="https://yg3fsl.github.io/GawedeweLrs/images/social_preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://yg3fsl.github.io/GawedeweLrs/images/social_preview.png">
+<meta name="theme-color" content="#070a08">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"GawedeweLrs",
+ "description":"Experimental 2.4 GHz ExpressLRS receiver firmware for the ESP32-C3 SuperMini, without a LoRa chip. CRSF output, link telemetry and a Windows configurator. Modified version of ChiplessLRS by HoarderSam.",
+ "codeRepository":"https://github.com/yg3fsl/GawedeweLrs","programmingLanguage":"C","runtimePlatform":"ESP32-C3 (ESP-IDF)",
+ "version":"4.0.1","license":"https://www.gnu.org/licenses/gpl-3.0.html","image":"https://yg3fsl.github.io/GawedeweLrs/images/social_preview.png",
+ "isBasedOn":"https://github.com/HoarderSam/ChiplessLRS",
+ "author":{"@type":"Person","name":"Haikal YG3FSL"},
+ "keywords":"ESP32-C3, ExpressLRS, ELRS, receiver, CRSF, FPV, drone"}
+</script>
+<style>
+:root{--bg:#070a08;--panel:#0e1510;--line:#1f2d22;--g:#6dff8a;--g2:#b6ffc4;--o:#ff8a1a;--t:#d7e6d9;--m:#8ea594}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--t);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+a{color:var(--g)}
+.mono{font-family:ui-monospace,"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}
+.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+nav{position:sticky;top:0;z-index:5;background:rgba(7,10,8,.88);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:18px;height:56px}
+nav .brand{font-weight:800;color:var(--g);text-decoration:none;letter-spacing:.3px}
+nav .links{display:flex;gap:16px;margin-left:auto;font-size:15px}
+nav .links a{color:var(--t);text-decoration:none}
+nav .links a:hover{color:var(--g)}
+.lang{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.lang button{background:none;border:0;color:var(--m);padding:5px 10px;font:600 13px ui-monospace,monospace;cursor:pointer}
+.lang button.on{background:var(--g);color:#06210c}
+header{padding:70px 0 40px;background:radial-gradient(ellipse at 80% 20%,#142016 0%,transparent 60%)}
+.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:40px;align-items:center}
+.kick{color:var(--o);font:700 14px ui-monospace,monospace;letter-spacing:3px}
+h1{margin:10px 0 0;font-size:clamp(42px,6.3vw,68px);line-height:1.02;color:var(--g);text-shadow:0 0 18px rgba(80,255,120,.35)}
+.lead{font-size:21px;color:#cfe3d2;margin:18px 0 0}
+.btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.btn{display:inline-block;padding:11px 18px;border-radius:9px;font-weight:700;text-decoration:none;border:1.5px solid var(--g);color:var(--g)}
+.btn.p{background:var(--g);color:#06210c}
+.btn:hover{filter:brightness(1.1)}
+.screen{border-radius:14px;padding:12px;background:#10161f;box-shadow:0 0 0 2px #26344a,0 20px 60px rgba(0,0,0,.55)}
+section{padding:56px 0;border-top:1px solid var(--line)}
+h2{font-size:32px;margin:0 0 8px;color:var(--g2)}
+.sub{color:var(--m);margin:0 0 28px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card h3{margin:0 0 4px;font-size:22px}
+.card .tag{color:var(--o);font:700 13px ui-monospace,monospace;letter-spacing:1.5px}
+.card ul{margin:8px 0 0;padding-left:20px}
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.feat div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.feat b{display:block;color:var(--g2);margin-bottom:4px}
+.steps{counter-reset:s;display:grid;gap:14px}
+.steps div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px 16px 64px;position:relative}
+.steps div:before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:14px;width:32px;height:32px;border-radius:50%;background:var(--g);color:#06210c;font:800 17px/32px ui-monospace,monospace;text-align:center}
+footer{padding:36px 0 50px;border-top:1px solid var(--line);color:var(--m);font-size:15px}
+html[lang=en] [data-l=id],html[lang=id] [data-l=en]{display:none!important}
+h2{line-height:1.25}
+.feat{margin-top:24px}
+section{scroll-margin-top:56px}
+.screen svg,.pic svg{display:block;width:100%;height:auto}
+.price{color:var(--o);font-weight:800;white-space:nowrap}
+.fine{color:var(--m);font-size:15px;margin:16px 0 0}
+.term{margin:14px 0 0;padding:14px 16px;border-radius:9px;background:#040605;border:1px solid var(--line);font:14px/1.65 ui-monospace,"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace;white-space:pre-wrap;overflow-wrap:break-word;color:var(--g)}
+.term .y{color:#ffd15c}
+.card p{margin:12px 0 0}
+.wire{display:grid;grid-template-columns:1.5fr 1fr;gap:24px;align-items:center}
+.pic{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px}
+.wire table{width:100%;border-collapse:collapse}
+.wire th,.wire td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
+.wire th{color:var(--o);font:700 13px ui-monospace,monospace;letter-spacing:1px}
+.wire ul{margin:16px 0 0;padding-left:20px}
+.warn{border:1.5px solid var(--o);border-radius:12px;padding:16px 18px;margin:0 0 22px;background:#1a1208}
+.warn b{color:var(--o)}
+:focus-visible{outline:2px solid var(--o);outline-offset:3px}
+@keyframes ping{0%,100%{stroke-opacity:.35}50%{stroke-opacity:1}}
+.wave{animation:ping 2.4s ease-in-out infinite}.w1{animation-delay:-.3s}.w0{animation-delay:-.6s}
+@media (prefers-reduced-motion:reduce){.wave{animation:none}html{scroll-behavior:auto}}
+@media (max-width:820px){.hero,.cards,.wire{grid-template-columns:1fr}.feat{grid-template-columns:1fr 1fr}nav .links{display:none}.lang{margin-left:auto}}
+@media (max-width:520px){.feat{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+ <a class="brand" href="#top">GawedeweLrs</a>
+ <div class="links">
+  <a href="#preview"><span data-l="en">Preview</span><span data-l="id">Tampilan</span></a>
+  <a href="#features"><span data-l="en">Features</span><span data-l="id">Fitur</span></a>
+  <a href="#wiring">Wiring</a>
+  <a href="#build"><span data-l="en">Build</span><span data-l="id">Rakit</span></a>
+  <a href="https://github.com/yg3fsl/GawedeweLrs">GitHub</a>
+ </div>
+ <div class="lang"><button id="b-en" onclick="setLang('en')">EN</button><button id="b-id" onclick="setLang('id')">ID</button></div>
+</div></nav>
+
+<header id="top"><div class="wrap hero">
+ <div>
+  <div class="kick">ESP32-C3 · EXPRESSLRS · CRSF</div>
+  <h1>GawedeweLrs<br>v4.0.1</h1>
+  <p class="lead" data-l="en">An <b>ExpressLRS receiver</b> for about <span class="price">$3</span>. The only part is an ESP32-C3 SuperMini: it picks up your 2.4 GHz radio with its own Wi-Fi radio, without a LoRa chip, and passes the sticks to the flight controller. Works with ELRS 4.0.1.</p>
+  <p class="lead" data-l="id"><b>Receiver ExpressLRS</b> dengan modal sekitar <span class="price">Rp45 ribu</span>. Komponennya hanya ESP32-C3 SuperMini: sinyal remot 2,4 GHz diterima lewat radio Wi-Fi di dalamnya, tanpa chip LoRa, lalu diteruskan ke flight controller. Kompatibel dengan ELRS 4.0.1.</p>
+  <div class="btns">
+   <a class="btn p" href="https://github.com/yg3fsl/GawedeweLrs/releases/download/v4.0.1/GawedeweLrs.zip"><span data-l="en">Download v4.0.1 (ZIP)</span><span data-l="id">Unduh v4.0.1 (ZIP)</span></a>
+   <a class="btn" href="https://github.com/yg3fsl/GawedeweLrs"><span data-l="en">Source on GitHub</span><span data-l="id">Kode di GitHub</span></a>
+  </div>
+  <p class="fine"><span data-l="en">Experimental. Range not measured, not flight tested yet.</span><span data-l="id">Eksperimen. Jangkauannya belum diukur dan belum diuji terbang.</span></p>
+ </div>
+ <div class="screen"><svg viewBox="50 8 380 352" role="img" aria-label="ESP32-C3 SuperMini board receiving an ExpressLRS signal" font-family="ui-monospace,'JetBrains Mono','DejaVu Sans Mono',Consolas,monospace"><rect x="189.4" y="20.4" width="101.2" height="72.6" rx="9.9" fill="#aeb8bf"/><rect x="202.6" y="20.4" width="74.8" height="8.8" rx="3.3" fill="#39434b"/><rect x="141" y="38" width="198.0" height="247.5" rx="9.9" fill="#1a242c" stroke="#4b6170" stroke-width="1.5"/><rect x="189.4" y="39.1" width="101.2" height="53.9" rx="7.7" fill="#c3ccd2"/><path d="M207.0 79.8h66.0" stroke="#8b979f" stroke-width="2.2"/><g transform="rotate(45 240.0 167.8)"><rect x="210.3" y="138.1" width="59.4" height="59.4" rx="3.3" fill="#23292e" stroke="#59666f"/></g><text x="240.0" y="166.7" text-anchor="middle" font-size="11.6" fill="#b9c6cd" font-weight="700">ESP32</text><text x="240.0" y="179.9" text-anchor="middle" font-size="11.6" fill="#b9c6cd" font-weight="700">C3</text><rect x="196.0" y="220.6" width="19.8" height="15.4" rx="2.2" fill="#c3ccd2"/><circle cx="205.9" cy="228.3" r="4.4" fill="#3a444b"/><rect x="264.2" y="220.6" width="19.8" height="15.4" rx="2.2" fill="#c3ccd2"/><circle cx="274.1" cy="228.3" r="4.4" fill="#3a444b"/><rect x="211.4" y="256.9" width="57.2" height="16.5" rx="2.2" fill="#d2413a"/><rect x="211.4" y="256.9" width="8.8" height="16.5" fill="#d9dfe3"/><rect x="259.8" y="256.9" width="8.8" height="16.5" fill="#d9dfe3"/><circle class="glow" cx="266.4" cy="115.0" r="18.7" fill="#3aa0ff" opacity=".28"/><rect x="260.9" y="110.6" width="11.0" height="8.8" rx="1.7" fill="#8fd0ff"/><circle cx="153.1" cy="66.6" r="7.7" fill="#c9a24a"/><circle cx="153.1" cy="66.6" r="3.5" fill="#0a0f0c"/><text x="166.3" y="71.0" text-anchor="start" font-size="12.7" font-weight="700" fill="#8fa3ad">5</text><circle cx="153.1" cy="94.1" r="7.7" fill="#c9a24a"/><circle cx="153.1" cy="94.1" r="3.5" fill="#0a0f0c"/><text x="166.3" y="98.5" text-anchor="start" font-size="12.7" font-weight="700" fill="#8fa3ad">6</text><circle cx="153.1" cy="121.6" r="7.7" fill="#c9a24a"/><circle cx="153.1" cy="121.6" r="3.5" fill="#0a0f0c"/><text x="166.3" y="126.0" text-anchor="start" font-size="12.7" font-weight="700" fill="#8fa3ad">7</text><circle cx="153.1" cy="149.1" r="7.7" fill="#c9a24a"/><circle cx="153.1" cy="149.1" r="3.5" fill="#0a0f0c"/><text x="166.3" y="153.5" text-anchor="start" font-size="12.7" font-weight="700" fill="#8fa3ad">8</text><circle cx="153.1" cy="176.6" r="7.7" fill="#c9a24a"/><circle cx="153.1" cy="176.6" r="3.5" fill="#0a0f0c"/><text x="166.3" y="181.0" text-anchor="start" font-size="12.7" font-weight="700" fill="#8fa3ad">9</text><circle cx="153.1" cy="204.1" r="7.7" fill="#c9a24a"/><circle cx="153.1" cy="204.1" r="3.5" fill="#0a0f0c"/><text x="166.3" y="208.5" text-anchor="start" font-size="12.7" font-weight="700" fill="#8fa3ad">10</text><circle cx="153.1" cy="231.6" r="7.7" fill="#c9a24a"/><circle cx="153.1" cy="231.6" r="3.5" fill="#0a0f0c"/><text x="166.3" y="236.0" text-anchor="start" font-size="12.7" font-weight="700" fill="#8fa3ad">20</text><circle cx="153.1" cy="259.1" r="7.7" fill="#c9a24a"/><circle cx="153.1" cy="259.1" r="3.5" fill="#0a0f0c"/><text x="166.3" y="263.5" text-anchor="start" font-size="12.7" font-weight="700" fill="#8fa3ad">21</text><circle cx="326.9" cy="66.6" r="7.7" fill="#c9a24a"/><circle cx="326.9" cy="66.6" r="3.5" fill="#0a0f0c"/><text x="313.7" y="71.0" text-anchor="end" font-size="12.7" font-weight="700" fill="#8fa3ad">5V</text><circle cx="326.9" cy="94.1" r="7.7" fill="#c9a24a"/><circle cx="326.9" cy="94.1" r="3.5" fill="#0a0f0c"/><text x="313.7" y="98.5" text-anchor="end" font-size="12.7" font-weight="700" fill="#8fa3ad">G</text><circle cx="326.9" cy="121.6" r="7.7" fill="#c9a24a"/><circle cx="326.9" cy="121.6" r="3.5" fill="#0a0f0c"/><text x="313.7" y="126.0" text-anchor="end" font-size="12.7" font-weight="700" fill="#8fa3ad">3.3</text><circle cx="326.9" cy="149.1" r="7.7" fill="#c9a24a"/><circle cx="326.9" cy="149.1" r="3.5" fill="#0a0f0c"/><text x="313.7" y="153.5" text-anchor="end" font-size="12.7" font-weight="700" fill="#8fa3ad">4</text><circle cx="326.9" cy="176.6" r="7.7" fill="#c9a24a"/><circle cx="326.9" cy="176.6" r="3.5" fill="#0a0f0c"/><text x="313.7" y="181.0" text-anchor="end" font-size="12.7" font-weight="700" fill="#8fa3ad">3</text><circle cx="326.9" cy="204.1" r="7.7" fill="#c9a24a"/><circle cx="326.9" cy="204.1" r="3.5" fill="#0a0f0c"/><text x="313.7" y="208.5" text-anchor="end" font-size="12.7" font-weight="700" fill="#8fa3ad">2</text><circle cx="326.9" cy="231.6" r="7.7" fill="#c9a24a"/><circle cx="326.9" cy="231.6" r="3.5" fill="#0a0f0c"/><text x="313.7" y="236.0" text-anchor="end" font-size="12.7" font-weight="700" fill="#8fa3ad">1</text><circle cx="326.9" cy="259.1" r="7.7" fill="#c9a24a"/><circle cx="326.9" cy="259.1" r="3.5" fill="#0a0f0c"/><text x="313.7" y="263.5" text-anchor="end" font-size="12.7" font-weight="700" fill="#8fa3ad">0</text><path class="wave w0" d="M217.7 296.1A30 30 0 0 0 262.3 296.1" fill="none" stroke="#6dff8a" stroke-width="3.5" stroke-linecap="round" opacity="0.95"/><path class="wave w1" d="M199.9 312.1A54 54 0 0 0 280.1 312.1" fill="none" stroke="#6dff8a" stroke-width="3.5" stroke-linecap="round" opacity="0.75"/><path class="wave w2" d="M182.0 328.2A78 78 0 0 0 298.0 328.2" fill="none" stroke="#6dff8a" stroke-width="3.5" stroke-linecap="round" opacity="0.55"/></svg></div>
+</div></header>
+
+<section id="preview"><div class="wrap">
+ <h2 data-l="en">See it working</h2>
+ <h2 data-l="id">Lihat cara kerjanya</h2>
+ <p class="sub" data-l="en">On my own ESP32-C3 with ELRS 4.0.1, the RC signal and the telemetry both work well. The configurator shows the link live. These are shortened samples; your numbers will differ.</p>
+ <p class="sub" data-l="id">Di ESP32-C3 saya dengan ELRS 4.0.1, sinyal RC dan telemetri berjalan dengan baik. Configurator menampilkan koneksinya langsung. Ini contoh yang dipersingkat, angka di tempat Anda akan berbeda.</p>
+ <div class="cards">
+  <div class="card"><div class="tag">MENU 3</div><h3 data-l="en">Connected</h3>
+ <h3 data-l="id">Tersambung</h3>
+<div class="term"><span data-l="en">CONNECTED ELRS 4.x
+LQ 100% -45 dBm
+CH 1:1500 2:1500 3:1000 4:1500 AUX1:OFF</span><span data-l="id">TERSAMBUNG ELRS 4.x
+LQ 100% -45 dBm
+CH 1:1500 2:1500 3:1000 4:1500 AUX1:OFF</span></div>
+   <p data-l="en">ELRS version, link quality, signal strength, sticks and arm switch.</p>
+ <p data-l="id">Versi ELRS, kualitas sinyal, kekuatan sinyal, stick, dan switch arm.</p>
+  </div>
+  <div class="card"><div class="tag">MENU 3</div><h3 data-l="en">Not connected</h3>
+ <h3 data-l="id">Tidak tersambung</h3>
+<div class="term y"><span class="y" data-l="en">DIAGNOSIS: a radio is heard, but at the WRONG PACKET RATE (sounds like 500 Hz or 333 Hz Full).</span><span class="y" data-l="id">DIAGNOSIS: remot terdengar, tetapi PACKET RATE-nya salah (terdengar seperti 500 Hz atau 333 Hz Full).</span></div>
+   <p data-l="en">It names the cause and tells you what to change on the radio.</p>
+ <p data-l="id">Penyebabnya disebutkan, lengkap dengan apa yang perlu diubah di remot.</p>
+  </div>
+ </div>
+</div></section>
+
+<section id="versions"><div class="wrap">
+ <h2 data-l="en">Two ELRS versions, one firmware</h2>
+ <h2 data-l="id">Dua versi ELRS, satu firmware</h2>
+ <p class="sub" data-l="en">The receiver finds out by itself which version your radio uses.</p>
+ <p class="sub" data-l="id">Receiver mencari sendiri versi yang dipakai remot Anda.</p>
+ <div class="cards">
+  <div class="card"><div class="tag"><span data-l="en">TRIED ON HARDWARE</span><span data-l="id">SUDAH DICOBA DI ALAT ASLI</span></div><h3>ELRS 4.x</h3>
+   <ul data-l="en"><li>Connects to my radio with ELRS 4.0.1</li><li>RC signal and link telemetry both work</li><li>AUX1 carries the arm state of the radio</li></ul>
+   <ul data-l="id"><li>Tersambung ke remot saya dengan ELRS 4.0.1</li><li>Sinyal RC dan telemetri sama-sama berjalan</li><li>AUX1 berisi status arm dari remot</li></ul>
+  </div>
+  <div class="card"><div class="tag"><span data-l="en">SIMULATION ONLY SO FAR</span><span data-l="id">SEJAUH INI BARU SIMULASI</span></div><h3>ELRS 3.x</h3>
+   <ul data-l="en"><li>Passed a PC simulation with the original ELRS 3.6.4 protocol code</li><li>Not confirmed on real hardware yet</li><li>Tried it? <a href="https://github.com/yg3fsl/GawedeweLrs/issues">Tell me in the Issues</a></li></ul>
+   <ul data-l="id"><li>Lolos simulasi di PC dengan kode protokol asli ELRS 3.6.4</li><li>Belum dikonfirmasi di alat asli</li><li>Sudah mencoba? <a href="https://github.com/yg3fsl/GawedeweLrs/issues">Ceritakan di Issues</a></li></ul>
+  </div>
+ </div>
+</div></section>
+
+<section id="features"><div class="wrap">
+ <h2 data-l="en">Features</h2>
+ <h2 data-l="id">Fitur</h2>
+ <div class="feat" data-l="en">
+  <div><b>No LoRa chip</b>The Wi-Fi radio inside the ESP32-C3 does the receiving. No module to solder on.</div>
+  <div><b>CRSF over three wires</b>5V, GND and one signal wire to a free UART. 12 channels.</div>
+  <div><b>Link telemetry</b>Signal quality goes back to the radio. Battery voltage and GPS do not.</div>
+  <div><b>Any binding phrase</b>Type the phrase of your radio. The signal polarity is found automatically.</div>
+  <div><b>Tells you why</b>Wrong packet rate, different phrase or no signal: it says which one it is.</div>
+  <div><b>Windows configurator</b>Flash, bind and watch the link from one menu, in English or Indonesian.</div>
+ </div>
+ <div class="feat" data-l="id">
+  <div><b>Tanpa chip LoRa</b>Penerimanya radio Wi-Fi di dalam ESP32-C3. Tidak perlu solder modul radio.</div>
+  <div><b>CRSF lewat tiga kabel</b>5V, GND, dan satu kabel sinyal ke UART kosong. 12 channel.</div>
+  <div><b>Telemetri sinyal</b>Kualitas sinyal dikirim balik ke remot. Voltase baterai dan GPS tidak.</div>
+  <div><b>Semua binding phrase</b>Isi phrase yang sama dengan remot. Polaritas sinyal dicari otomatis.</div>
+  <div><b>Menjelaskan sebabnya</b>Packet rate salah, phrase berbeda, atau tidak ada sinyal: penyebabnya ditampilkan.</div>
+  <div><b>Configurator Windows</b>Pasang firmware, binding, dan pantau koneksi dari satu menu, Indonesia atau Inggris.</div>
+ </div>
+</div></section>
+
+<section id="wiring"><div class="wrap">
+ <h2 data-l="en">Three wires to the flight controller</h2>
+ <h2 data-l="id">Tiga kabel ke flight controller</h2>
+ <p class="sub" data-l="en">TX and RX cross over: pin 21 goes to an RX pad. Pin 20 stays empty.</p>
+ <p class="sub" data-l="id">TX dan RX bersilangan: pin 21 masuk ke pad RX. Pin 20 dibiarkan kosong.</p>
+ <div class="wire">
+  <div class="pic"><svg viewBox="0 0 760 420" role="img" font-family="ui-monospace,'JetBrains Mono','DejaVu Sans Mono',Consolas,monospace"><title>5V to 5V, G to GND, pin 21 to an RX pad of the flight controller</title><rect x="119.3" y="44.1" width="103.0" height="73.9" rx="10.1" fill="#aeb8bf"/><rect x="132.7" y="44.1" width="76.2" height="9.0" rx="3.4" fill="#39434b"/><rect x="70" y="62" width="201.6" height="252.0" rx="10.1" fill="#1a242c" stroke="#4b6170" stroke-width="1.5"/><rect x="119.3" y="63.1" width="103.0" height="54.9" rx="7.8" fill="#c3ccd2"/><path d="M137.2 104.6h67.2" stroke="#8b979f" stroke-width="2.2"/><g transform="rotate(45 170.8 194.2)"><rect x="140.6" y="163.9" width="60.5" height="60.5" rx="3.4" fill="#23292e" stroke="#59666f"/></g><text x="170.8" y="193.0" text-anchor="middle" font-size="11.8" fill="#b9c6cd" font-weight="700">ESP32</text><text x="170.8" y="206.5" text-anchor="middle" font-size="11.8" fill="#b9c6cd" font-weight="700">C3</text><rect x="126.0" y="247.9" width="20.2" height="15.7" rx="2.2" fill="#c3ccd2"/><circle cx="136.1" cy="255.8" r="4.5" fill="#3a444b"/><rect x="195.4" y="247.9" width="20.2" height="15.7" rx="2.2" fill="#c3ccd2"/><circle cx="205.5" cy="255.8" r="4.5" fill="#3a444b"/><rect x="141.7" y="284.9" width="58.2" height="16.8" rx="2.2" fill="#d2413a"/><rect x="141.7" y="284.9" width="9.0" height="16.8" fill="#d9dfe3"/><rect x="191.0" y="284.9" width="9.0" height="16.8" fill="#d9dfe3"/><circle class="glow" cx="197.7" cy="140.4" r="19.0" fill="#3aa0ff" opacity=".28"/><rect x="192.1" y="135.9" width="11.2" height="9.0" rx="1.7" fill="#8fd0ff"/><circle cx="82.3" cy="91.1" r="7.8" fill="#c9a24a"/><circle cx="82.3" cy="91.1" r="3.6" fill="#0a0f0c"/><text x="95.8" y="95.6" text-anchor="start" font-size="12.9" font-weight="700" fill="#8fa3ad">5</text><circle cx="82.3" cy="119.1" r="7.8" fill="#c9a24a"/><circle cx="82.3" cy="119.1" r="3.6" fill="#0a0f0c"/><text x="95.8" y="123.6" text-anchor="start" font-size="12.9" font-weight="700" fill="#8fa3ad">6</text><circle cx="82.3" cy="147.1" r="7.8" fill="#c9a24a"/><circle cx="82.3" cy="147.1" r="3.6" fill="#0a0f0c"/><text x="95.8" y="151.6" text-anchor="start" font-size="12.9" font-weight="700" fill="#8fa3ad">7</text><circle cx="82.3" cy="175.1" r="7.8" fill="#c9a24a"/><circle cx="82.3" cy="175.1" r="3.6" fill="#0a0f0c"/><text x="95.8" y="179.6" text-anchor="start" font-size="12.9" font-weight="700" fill="#8fa3ad">8</text><circle cx="82.3" cy="203.1" r="7.8" fill="#c9a24a"/><circle cx="82.3" cy="203.1" r="3.6" fill="#0a0f0c"/><text x="95.8" y="207.6" text-anchor="start" font-size="12.9" font-weight="700" fill="#8fa3ad">9</text><circle cx="82.3" cy="231.1" r="7.8" fill="#c9a24a"/><circle cx="82.3" cy="231.1" r="3.6" fill="#0a0f0c"/><text x="95.8" y="235.6" text-anchor="start" font-size="12.9" font-weight="700" fill="#8fa3ad">10</text><circle cx="82.3" cy="259.1" r="7.8" fill="#c9a24a"/><circle cx="82.3" cy="259.1" r="3.6" fill="#0a0f0c"/><text x="95.8" y="263.6" text-anchor="start" font-size="12.9" font-weight="700" fill="#8fa3ad">20</text><circle cx="82.3" cy="287.1" r="7.8" fill="#ffb454"/><circle cx="82.3" cy="287.1" r="3.6" fill="#0a0f0c"/><text x="95.8" y="291.6" text-anchor="start" font-size="12.9" font-weight="700" fill="#ffd9a0">21</text><circle cx="259.3" cy="91.1" r="7.8" fill="#ffb454"/><circle cx="259.3" cy="91.1" r="3.6" fill="#0a0f0c"/><text x="245.8" y="95.6" text-anchor="end" font-size="12.9" font-weight="700" fill="#ffd9a0">5V</text><circle cx="259.3" cy="119.1" r="7.8" fill="#ffb454"/><circle cx="259.3" cy="119.1" r="3.6" fill="#0a0f0c"/><text x="245.8" y="123.6" text-anchor="end" font-size="12.9" font-weight="700" fill="#ffd9a0">G</text><circle cx="259.3" cy="147.1" r="7.8" fill="#c9a24a"/><circle cx="259.3" cy="147.1" r="3.6" fill="#0a0f0c"/><text x="245.8" y="151.6" text-anchor="end" font-size="12.9" font-weight="700" fill="#8fa3ad">3.3</text><circle cx="259.3" cy="175.1" r="7.8" fill="#c9a24a"/><circle cx="259.3" cy="175.1" r="3.6" fill="#0a0f0c"/><text x="245.8" y="179.6" text-anchor="end" font-size="12.9" font-weight="700" fill="#8fa3ad">4</text><circle cx="259.3" cy="203.1" r="7.8" fill="#c9a24a"/><circle cx="259.3" cy="203.1" r="3.6" fill="#0a0f0c"/><text x="245.8" y="207.6" text-anchor="end" font-size="12.9" font-weight="700" fill="#8fa3ad">3</text><circle cx="259.3" cy="231.1" r="7.8" fill="#c9a24a"/><circle cx="259.3" cy="231.1" r="3.6" fill="#0a0f0c"/><text x="245.8" y="235.6" text-anchor="end" font-size="12.9" font-weight="700" fill="#8fa3ad">2</text><circle cx="259.3" cy="259.1" r="7.8" fill="#c9a24a"/><circle cx="259.3" cy="259.1" r="3.6" fill="#0a0f0c"/><text x="245.8" y="263.6" text-anchor="end" font-size="12.9" font-weight="700" fill="#8fa3ad">1</text><circle cx="259.3" cy="287.1" r="7.8" fill="#c9a24a"/><circle cx="259.3" cy="287.1" r="3.6" fill="#0a0f0c"/><text x="245.8" y="291.6" text-anchor="end" font-size="12.9" font-weight="700" fill="#8fa3ad">0</text><rect x="520" y="70" width="200" height="300" rx="14" fill="#12181d" stroke="#33424c" stroke-width="1.5"/><text x="620" y="98" text-anchor="middle" font-size="15" font-weight="700" fill="#d7e6d9">FLIGHT CONTROLLER</text><rect x="534" y="106" width="44" height="28" rx="6" fill="#c9a24a"/><text x="592" y="126" font-size="17" font-weight="700" fill="#ffd9a0">5V</text><rect x="534" y="162" width="44" height="28" rx="6" fill="#c9a24a"/><text x="592" y="182" font-size="17" font-weight="700" fill="#ffd9a0">GND</text><rect x="534" y="254" width="44" height="28" rx="6" fill="#c9a24a"/><text x="592" y="274" font-size="17" font-weight="700" fill="#ffd9a0">RX</text><rect x="534" y="310" width="44" height="28" rx="6" fill="#3a464d"/><text x="592" y="330" font-size="17" font-weight="700" fill="#7d8f97">TX</text><path d="M259.3 91.1H400V120H534" fill="none" stroke="#ff5a4d" stroke-width="5" stroke-linejoin="round"/><path d="M259.3 119.1H360V176H534" fill="none" stroke="#9aa7ae" stroke-width="8" stroke-linejoin="round"/><path d="M259.3 119.1H360V176H534" fill="none" stroke="#111" stroke-width="4.5" stroke-linejoin="round"/><path d="M82.3 287.1H40V382H440V268H522" fill="none" stroke="#ffb01a" stroke-width="5" stroke-linejoin="round"/><path d="M534 268l-16 -9v18z" fill="#ffb01a"/><g font-size="15" font-weight="700"><text x="412" y="110" fill="#ff8c82">5V</text><text x="412" y="166" fill="#c5d0d5">GND</text><text x="228" y="372" fill="#ffc65a">CRSF</text></g></svg></div>
+  <div>
+   <table><tr><th>ESP32-C3</th><th>FC</th></tr><tr><td>5V</td><td>5V</td></tr><tr><td>G</td><td>GND</td></tr><tr><td>21 (TX)</td><td><span data-l="en">RX of a free UART</span><span data-l="id">RX di UART kosong</span></td></tr></table>
+   <ul data-l="en"><li>Measure the pad first: it must be 5 V. Battery voltage (VBAT) destroys the ESP32-C3.</li><li>Do not plug in USB while the flight controller powers it.</li><li>Keep the antenna away from carbon, the VTX and battery leads.</li></ul>
+   <ul data-l="id"><li>Ukur dulu pad-nya: harus 5 V. Tegangan baterai (VBAT) merusak ESP32-C3.</li><li>Jangan colok USB selama mendapat daya dari flight controller.</li><li>Jauhkan antena dari karbon, VTX, dan kabel baterai.</li></ul>
+  </div>
+ </div>
+</div></section>
+
+<section id="build"><div class="wrap">
+ <h2 data-l="en">Build your own</h2>
+ <h2 data-l="id">Rakit sendiri</h2>
+ <p class="sub" data-l="en"><i>Gawe dewe</i> is Javanese for "make it yourself".</p>
+ <p class="sub" data-l="id"><i>Gawe dewe</i> artinya "buat sendiri".</p>
+ <div class="warn"><span data-l="en"><b>Take the propellers off while testing.</b> This is an experimental receiver: its range has not been measured and it has not been flight tested. Do not fly it near people.</span><span data-l="id"><b>Lepas baling-baling selama pengujian.</b> Ini receiver eksperimen: jangkauannya belum pernah diukur dan belum diuji terbang. Jangan menerbangkannya di dekat orang.</span></div>
+ <div class="steps" data-l="en">
+  <div><b>Parts.</b> An ESP32-C3 SuperMini and a USB data cable. You also need a 2.4 GHz ELRS radio, a flight controller with a free UART and a Windows 10 or 11 PC.</div>
+  <div><b>Set the radio.</b> In the ExpressLRS Lua script: Packet Rate <span class="mono">250Hz</span>, Switch Mode <span class="mono">Wide</span>. Other packet rates do not work.</div>
+  <div><b>Flash the firmware.</b> <a href="https://github.com/yg3fsl/GawedeweLrs/releases/download/v4.0.1/GawedeweLrs.zip">Download the ZIP</a>, extract all of it, plug in the ESP32-C3, run <span class="mono">GawedeweLrs.bat</span> and choose menu <span class="mono">1</span>. Windows may show a warning because the file is not signed.</div>
+  <div><b>Bind.</b> Type the same binding phrase as on the radio. Choose menu <span class="mono">3</span> and switch the radio on. The search starts after about 10 seconds.</div>
+  <div><b>Connect the flight controller.</b> Follow the <a href="#wiring">wiring</a>. In Betaflight switch on Serial Rx for that UART, choose the <span class="mono">CRSF</span> protocol and put ARM on AUX1.</div>
+  <div><b>Test the failsafe without propellers.</b> Arm, raise the throttle a little, then switch the radio off. The motors must stop. If they do not, do not fly.</div>
+ </div>
+ <div class="steps" data-l="id">
+  <div><b>Komponen.</b> ESP32-C3 SuperMini dan kabel USB data. Siapkan juga remot ELRS 2,4 GHz, flight controller dengan satu UART kosong, dan PC Windows 10 atau 11.</div>
+  <div><b>Atur remot.</b> Di Lua ExpressLRS: Packet Rate <span class="mono">250Hz</span>, Switch Mode <span class="mono">Wide</span>. Packet rate lain tidak didukung.</div>
+  <div><b>Pasang firmware.</b> <a href="https://github.com/yg3fsl/GawedeweLrs/releases/download/v4.0.1/GawedeweLrs.zip">Unduh ZIP</a>, ekstrak seluruh isinya, colok ESP32-C3, jalankan <span class="mono">GawedeweLrs.bat</span>, tekan <span class="mono">L</span> untuk bahasa Indonesia, lalu pilih menu <span class="mono">1</span>. Windows bisa menampilkan peringatan karena file-nya tidak ditandatangani.</div>
+  <div><b>Binding.</b> Isi binding phrase yang sama persis dengan di remot. Pilih menu <span class="mono">3</span>, lalu nyalakan remot. Pencarian mulai setelah sekitar 10 detik.</div>
+  <div><b>Sambungkan ke flight controller.</b> Ikuti <a href="#wiring">wiring</a>. Di Betaflight aktifkan Serial Rx di UART itu, pilih protokol <span class="mono">CRSF</span>, dan pasang ARM di AUX1.</div>
+  <div><b>Uji failsafe tanpa baling-baling.</b> Arm, naikkan throttle sedikit, lalu matikan remot. Motor harus berhenti. Jika tidak, jangan diterbangkan.</div>
+ </div>
+ <p class="fine"><span data-l="en">Full guide, troubleshooting and flashing without Windows: <a href="https://github.com/yg3fsl/GawedeweLrs#readme">README</a> (in Indonesian).</span><span data-l="id">Panduan lengkap, pemecahan masalah, dan cara pasang tanpa Windows: <a href="https://github.com/yg3fsl/GawedeweLrs#readme">README</a>.</span></p>
+</div></section>
+
+<footer><div class="wrap">
+ <p><b>GawedeweLrs</b> · <span data-l="en">Edited and developed by</span><span data-l="id">Diedit dan dikembangkan oleh</span> <b>Haikal YG3FSL</b> · <span data-l="en">Original source:</span><span data-l="id">Sumber asli:</span> <a href="https://github.com/HoarderSam/ChiplessLRS">ChiplessLRS</a> <span data-l="en">by</span><span data-l="id">oleh</span> HoarderSam</p>
+ <p><span data-l="en">Built on</span><span data-l="id">Dibangun di atas</span> <a href="https://espargos.net/espsdr/">ESP-SDR</a> <span data-l="en">by</span><span data-l="id">oleh</span> ESPARGOS <span data-l="en">and the</span><span data-l="id">dan protokol</span> <a href="https://github.com/ExpressLRS/ExpressLRS">ExpressLRS</a><span data-l="en"> protocol</span><span data-l="id"></span>. <span data-l="en">Licence</span><span data-l="id">Lisensi</span> <a href="https://github.com/yg3fsl/GawedeweLrs/blob/main/LICENSE">GPL-3.0</a>. <span data-l="en">Not an official ExpressLRS product.</span><span data-l="id">Bukan produk resmi ExpressLRS.</span> 73!</p>
+</div></footer>
+
+<script>
+function setLang(l){
+  document.documentElement.lang=l;
+  document.getElementById('b-en').className=l==='en'?'on':'';
+  document.getElementById('b-id').className=l==='id'?'on':'';
+  try{localStorage.setItem('lang',l)}catch(e){}
+}
+(function(){
+  var q=new URLSearchParams(location.search).get('lang'), s=null;
+  try{s=localStorage.getItem('lang')}catch(e){}
+  var l=q||s||((navigator.language||'').toLowerCase().indexOf('id')===0?'id':'en');
+  setLang(l==='id'?'id':'en');
+})();
+</script>
+</body>
+</html>
